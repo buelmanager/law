@@ -1,8 +1,6 @@
 """
 LLM 추론 모듈 (Multi-Provider 지원)
-Mistral AI (기본) 또는 Groq API를 사용하여 LLM 응답 생성
-- Mistral: 월 10억 토큰, 분당 50만 토큰 (무료 티어 최고)
-- Groq: 빠르지만 Rate limit 제한적
+Groq를 먼저 쓰고, 실패하면 다음 모델과 Mistral로 차례로 전환
 """
 
 import os
@@ -17,8 +15,11 @@ MISTRAL_API_URL = "https://api.mistral.ai/v1/chat/completions"
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 # 기본 모델 설정
-DEFAULT_MISTRAL_MODEL = "open-mixtral-8x7b"  # 무료 티어, 한국어 우수
-DEFAULT_GROQ_MODEL = "llama-3.1-70b-versatile"
+DEFAULT_MISTRAL_MODEL = "open-mixtral-8x7b"
+# 무료 한도가 모델별로 따로 있어 두 번째 모델을 예비로 둔다
+GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+# gpt-oss는 추론 토큰도 출력 한도에 포함되므로 여유분을 더한다
+GROQ_REASONING_TOKENS = 512
 
 
 class LLMManager:
@@ -26,188 +27,86 @@ class LLMManager:
         self,
         mistral_api_key: str = None,
         groq_api_key: str = None,
-        provider: str = None,
-        model: str = None,
     ):
         """
-        LLM 초기화 (Mistral 우선, Groq 폴백)
-
-        Args:
-            mistral_api_key: Mistral API 키
-            groq_api_key: Groq API 키 (폴백용)
-            provider: 'mistral' 또는 'groq' (None이면 자동 선택)
-            model: 사용할 모델명
+        LLM 초기화 (Groq 우선, Mistral 폴백)
         """
-        self.mistral_api_key = mistral_api_key or os.getenv("MISTRAL_API_KEY")
-        self.groq_api_key = groq_api_key or os.getenv("GROQ_API_KEY")
+        mistral_api_key = mistral_api_key or os.getenv("MISTRAL_API_KEY")
+        groq_api_key = groq_api_key or os.getenv("GROQ_API_KEY")
 
-        # Provider 자동 선택: Mistral 우선
-        if provider:
-            self.provider = provider
-        elif self.mistral_api_key:
-            self.provider = "mistral"
-        elif self.groq_api_key:
-            self.provider = "groq"
-        else:
+        # 시도 순서: (provider, api_url, api_key, model)
+        self.candidates = []
+        if groq_api_key:
+            for model in GROQ_MODELS:
+                self.candidates.append(("groq", GROQ_API_URL, groq_api_key, model))
+        if mistral_api_key:
+            self.candidates.append(
+                ("mistral", MISTRAL_API_URL, mistral_api_key, DEFAULT_MISTRAL_MODEL)
+            )
+        if not self.candidates:
             logger.error("No API key found (MISTRAL_API_KEY or GROQ_API_KEY)")
             raise ValueError("MISTRAL_API_KEY or GROQ_API_KEY is required")
 
-        # 모델 설정
-        if model:
-            self.model = model
-        elif self.provider == "mistral":
-            self.model = DEFAULT_MISTRAL_MODEL
-        else:
-            self.model = DEFAULT_GROQ_MODEL
-
-        # API URL 설정
-        if self.provider == "mistral":
-            self.api_url = MISTRAL_API_URL
-            self.api_key = self.mistral_api_key
-        else:
-            self.api_url = GROQ_API_URL
-            self.api_key = self.groq_api_key
-
-        logger.info(f"LLM initialized: provider={self.provider}, model={self.model}")
+        self.provider = self.candidates[0][0]
+        logger.info(f"LLM initialized: {[(c[0], c[3]) for c in self.candidates]}")
 
     def generate(
         self,
         prompt: str,
+        system_prompt: str = None,
         max_tokens: int = 1024,
         temperature: float = 0.7,
         top_p: float = 0.95,
-        max_retries: int = 3,
     ) -> str:
         """
-        텍스트 생성 (재시도 로직 포함)
-
-        Args:
-            prompt: 입력 프롬프트
-            max_tokens: 최대 생성 토큰 수
-            temperature: 샘플링 온도
-            top_p: Top-p 샘플링 값
-            max_retries: 최대 재시도 횟수
-
-        Returns:
-            생성된 텍스트
+        텍스트 생성. 앞 모델이 실패하면 다음 모델로 전환
         """
-        logger.debug(f"Generating response (provider={self.provider}, prompt_len={len(prompt)})")
-
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-        }
-
-        payload = {
-            "model": self.model,
-            "messages": [
-                {"role": "user", "content": prompt}
-            ],
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-            "top_p": top_p,
-        }
+        messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": prompt})
 
         last_error = None
-        for attempt in range(max_retries):
+        for candidate in self.candidates:
             try:
-                response = requests.post(
-                    self.api_url,
-                    headers=headers,
-                    json=payload,
-                    timeout=60,
-                )
-
-                # Rate limit 처리 (429)
-                if response.status_code == 429:
-                    retry_after = int(response.headers.get("Retry-After", 10))
-                    logger.warning(f"Rate limited, waiting {retry_after}s (attempt {attempt + 1}/{max_retries})")
-                    time.sleep(retry_after)
-                    continue
-
-                response.raise_for_status()
-
-                result = response.json()
-                text = result["choices"][0]["message"]["content"].strip()
-                logger.debug(f"Generated {len(text)} characters")
-                return text
-
-            except requests.exceptions.RequestException as e:
+                return self._call(candidate, messages, max_tokens, temperature, top_p)
+            except (requests.exceptions.RequestException, ValueError, KeyError, IndexError) as e:
                 last_error = e
-                logger.warning(f"API error (attempt {attempt + 1}/{max_retries}): {e}")
-                if attempt < max_retries - 1:
-                    time.sleep(2 ** attempt)  # Exponential backoff
-                continue
-            except (KeyError, IndexError) as e:
-                logger.error(f"Error parsing response: {e}")
-                raise
+                logger.warning(f"{candidate[0]}/{candidate[3]} failed, trying next: {e}")
 
-        # 모든 재시도 실패 시
-        logger.error(f"All {max_retries} attempts failed: {last_error}")
+        logger.error(f"All LLM candidates failed: {last_error}")
         raise last_error
 
-    def stream_generate(
-        self,
-        prompt: str,
-        max_tokens: int = 1024,
-        temperature: float = 0.7,
-        top_p: float = 0.95,
-    ):
-        """
-        스트리밍 텍스트 생성
-
-        Args:
-            prompt: 입력 프롬프트
-            max_tokens: 최대 생성 토큰 수
-            temperature: 샘플링 온도
-            top_p: Top-p 샘플링 값
-
-        Yields:
-            생성된 텍스트 청크
-        """
-        logger.debug(f"Streaming generation (provider={self.provider}, prompt_len={len(prompt)})")
-
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-        }
-
+    def _call(self, candidate, messages, max_tokens, temperature, top_p) -> str:
+        provider, api_url, api_key, model = candidate
         payload = {
-            "model": self.model,
-            "messages": [
-                {"role": "user", "content": prompt}
-            ],
-            "max_tokens": max_tokens,
+            "model": model,
+            "messages": messages,
             "temperature": temperature,
             "top_p": top_p,
-            "stream": True,
         }
+        if provider == "groq":
+            payload["max_completion_tokens"] = max_tokens + GROQ_REASONING_TOKENS
+            payload["reasoning_effort"] = "low"
+            payload["include_reasoning"] = False
+        else:
+            payload["max_tokens"] = max_tokens
 
-        try:
+        for attempt in range(2):
             response = requests.post(
-                self.api_url,
-                headers=headers,
+                api_url,
+                headers={"Authorization": f"Bearer {api_key}"},
                 json=payload,
-                timeout=120,
-                stream=True,
+                timeout=30,
             )
-            response.raise_for_status()
+            # 서버 오류만 한 번 재시도. 한도 초과(429)나 결제(402)는 기다려도 소용없다
+            if response.status_code >= 500 and attempt == 0:
+                time.sleep(1)
+                continue
+            break
 
-            for line in response.iter_lines():
-                if line:
-                    line = line.decode('utf-8')
-                    if line.startswith('data: ') and line != 'data: [DONE]':
-                        import json
-                        try:
-                            data = json.loads(line[6:])
-                            if 'choices' in data and len(data['choices']) > 0:
-                                delta = data['choices'][0].get('delta', {})
-                                content = delta.get('content', '')
-                                if content:
-                                    yield content
-                        except json.JSONDecodeError:
-                            continue
-
-        except Exception as e:
-            logger.error(f"Error during streaming generation: {e}")
-            raise
+        response.raise_for_status()
+        text = (response.json()["choices"][0]["message"]["content"] or "").strip()
+        if not text:
+            raise ValueError("Empty response")
+        return text
