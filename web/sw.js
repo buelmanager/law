@@ -1,5 +1,5 @@
 // Service Worker for LawBot PWA
-const CACHE_NAME = 'lawbot-v1.0.008';
+const CACHE_NAME = 'lawbot-v1.0.009';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -51,7 +51,8 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    fetch(event.request)
+    // 내린 페이지가 브라우저 캐시로 계속 보이지 않도록 서버에 다시 확인한다
+    fetch(event.request, { cache: 'no-cache' })
       .then((response) => {
         // Clone the response
         const responseClone = response.clone();

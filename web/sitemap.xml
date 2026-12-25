@@ -50,14 +50,6 @@
         <priority>0.9</priority>
     </url>
 
-    <!-- 변호사 상담 신청 -->
-    <url>
-        <loc>https://lawbot-public.vercel.app/contact.html</loc>
-        <lastmod>2026-01-30</lastmod>
-        <changefreq>monthly</changefreq>
-        <priority>0.8</priority>
-    </url>
-
     <!-- 상담 사연 목록 -->
     <url>
         <loc>https://lawbot-public.vercel.app/story/</loc>

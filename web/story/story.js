@@ -145,10 +145,6 @@ document.addEventListener('DOMContentLoaded', function() {
                                 <i data-lucide="message-circle" class="icon-sm"></i>
                                 AI 상담 시작하기
                             </a>
-                            <a href="../contact.html" class="post-cta-btn secondary">
-                                <i data-lucide="user" class="icon-sm"></i>
-                                변호사 상담 신청
-                            </a>
                         </div>
                     </div>
                 </div>
