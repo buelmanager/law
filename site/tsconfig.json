@@ -1,0 +1,11 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "erasableSyntaxOnly": true,
+    // 아래 둘은 Vercel이 api/의 함수를 자바스크립트로 바꿀 때 쓴다. 앞의 것이 없으면 import의 .ts가 남아 올린 뒤 함수가 멈춘다.
+    "rewriteRelativeImportExtensions": true,
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": [".astro/types.d.ts", "astro.config.ts", "src", "api", "scripts", "tests"]
+}

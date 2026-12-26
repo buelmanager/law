@@ -1,0 +1,53 @@
+---
+// 화면에 쓰인 근거를 한 번씩만 싣는다. 근거 보기(article-panel.ts)가 번호로 읽어 가고, 인쇄에는 이름과 주소가 나온다.
+import { getSource } from '../lib/laws.ts';
+
+interface Props {
+  /** 근거의 id. 순서가 번호다. */
+  ids: string[];
+}
+---
+
+<section class="sources" aria-labelledby="sources-title">
+  <h2 id="sources-title">인용한 조문과 판례</h2>
+  {
+    Astro.props.ids.map((id, i) => {
+      const { title, date, url, text } = getSource(id);
+      return (
+        <article data-source={i}>
+          <h3 data-of="title">{title}</h3>
+          <p>
+            <span data-of="date">{date}</span> <span data-of="url">{url}</span>
+          </p>
+          <div data-of="text" set:text={text} />
+        </article>
+      );
+    })
+  }
+</section>
+
+<style>
+  .sources,
+  [data-of='text'] {
+    display: none;
+  }
+  @media print {
+    .sources {
+      display: block;
+      margin-top: 6mm;
+      padding-top: 4mm;
+      border-top: 1.5pt solid #000;
+      font-size: 9pt;
+    }
+    h2 {
+      font-size: 12pt;
+    }
+    article {
+      margin-top: 2mm;
+      break-inside: avoid;
+    }
+    h3 {
+      font-size: 9pt;
+    }
+  }
+</style>

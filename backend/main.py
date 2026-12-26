@@ -1,189 +1,142 @@
-import os
+"""답변 서버. 실행: python -m uvicorn backend.main:app --host 0.0.0.0 --port 7860
+
+질문, 답, 이용자의 주소를 기록에 남기지 않는다.
+"""
+
+import json
 import logging
+import os
+import threading
 from contextlib import asynccontextmanager
-from pathlib import Path
-from datetime import datetime
-from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+
+import anyio
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-# API 라우터
-from backend.api.chat import router as chat_router
-from backend.api.search import router as search_router
-from backend.api.download import router as download_router
+from backend.api import ask, chat
+from backend.core.llm import build_llm
+from backend.law.corpus import CORPUS, load_articles
+from backend.law.limits import Limits, TooMany
+from backend.law.search import LawSearch, load_embedder
 
-# 버전 정보 (배포 시 확인용)
-APP_VERSION = "0.5.1"
-BUILD_DATE = "2026-01-29"
-BUILD_ID = "embeddings-fix"
+APP_VERSION = "0.6.0"
+MAX_BODY = 16 * 1024
+DAILY_CAP = 300
+ANSWERS_AT_ONCE = 8  # 한꺼번에 만드는 답. 나머지는 줄을 선다
 
-# 로깅 설정
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
+
+def log_level(value: str) -> int:
+    """INFO보다 자세히 남기지 않는다. 라이브러리들이 DEBUG에서 주고받은 글을 적기 때문이다."""
+    return max(logging.INFO, logging.getLevelNamesMapping().get(value.strip().upper(), logging.INFO))
+
+
+logging.basicConfig(level=log_level(os.getenv("LOG_LEVEL", "")), format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
+# uvicorn은 요청마다 이용자의 주소를 적는다. 웹소켓 요청은 다른 로거에 적는다.
+logging.getLogger("uvicorn.access").disabled = True
+logging.getLogger("uvicorn.error").addFilter(lambda record: '"WebSocket' not in str(record.msg))
 
-# 앱 상태 관리
-class AppState:
-    def __init__(self):
-        self.llm = None
-        self.retriever = None
-        self.embeddings = None
 
-app_state = AppState()
+def open_search() -> tuple[LawSearch, str]:
+    """(검색, "full" 또는 "word"). 모델이나 벡터를 쓸 수 없으면 낱말로만 찾는다."""
+    try:
+        embed, lock = load_embedder(), threading.Lock()
+
+        def one_at_a_time(query: str):  # 토크나이저를 여러 스레드가 함께 쓰면 오류가 난다
+            with lock:
+                return embed(query)
+
+        return LawSearch(one_at_a_time), "full"
+    except Exception as e:
+        logger.warning("의미 검색 없이 켭니다: %s", type(e).__name__)
+        return LawSearch(None), "word"
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """FastAPI 애플리케이션 라이프사이클 관리"""
-    logger.info("=" * 60)
-    logger.info(f"🚀 서버 시작")
-    logger.info(f"📦 버전: {APP_VERSION} | 빌드: {BUILD_ID} | 날짜: {BUILD_DATE}")
-    logger.info("=" * 60)
-    
-    # 모델 초기화 시도 (환경변수 또는 기본값 사용)
-    try:
-        from backend.core.embeddings import EmbeddingsManager
-        from backend.core.retriever import Retriever
-        from backend.core.llm import LLMManager
-
-        embeddings_model = os.getenv("EMBEDDINGS_MODEL_NAME", "intfloat/multilingual-e5-base")
-        chroma_path = os.getenv("CHROMADB_PATH", "./vectordb")
-
-        # Embeddings
-        try:
-            app_state.embeddings = EmbeddingsManager(model_name=embeddings_model)
-        except Exception as e:
-            logger.warning(f"Failed to init EmbeddingsManager: {e}")
-            app_state.embeddings = None
-
-        # Retriever (law_cases 컬렉션 사용 - Dockerfile에서 인덱싱된 데이터)
-        try:
-            app_state.retriever = Retriever(chroma_db_path=chroma_path, collection_name="law_cases")
-
-            # Check if collection is empty and auto-index if needed
-            if app_state.retriever.collection is None or (
-                app_state.retriever.collection and app_state.retriever.collection.count() == 0
-            ):
-                logger.info("Collection empty or not found, attempting auto-indexing...")
-                try:
-                    from backend.core.auto_indexer import auto_index_labor_laws
-                    auto_index_labor_laws(app_state.retriever, app_state.embeddings)
-                    logger.info("Auto-indexing complete!")
-                except Exception as idx_err:
-                    logger.warning(f"Auto-indexing failed: {idx_err}")
-        except Exception as e:
-            logger.warning(f"Failed to init Retriever: {e}")
-            app_state.retriever = None
-
-        # LLM (Mistral 우선, Groq 폴백)
-        try:
-            mistral_api_key = os.getenv("MISTRAL_API_KEY")
-            groq_api_key = os.getenv("GROQ_API_KEY")
-
-            if mistral_api_key or groq_api_key:
-                app_state.llm = LLMManager(
-                    mistral_api_key=mistral_api_key,
-                    groq_api_key=groq_api_key
-                )
-            else:
-                logger.warning("No LLM API key set (MISTRAL_API_KEY or GROQ_API_KEY)")
-                app_state.llm = None
-        except Exception as e:
-            logger.warning(f"Failed to init LLMManager: {e}")
-            app_state.llm = None
-
-        # Attach to app.state for request-time access
-        app.state.embeddings = app_state.embeddings
-        app.state.retriever = app_state.retriever
-        app.state.llm = app_state.llm
-
-    except Exception as e:
-        logger.error(f"Error during startup initialization: {e}")
-
-    # 초기화 상태 요약
-    init_status = {
-        "embeddings": app_state.embeddings is not None,
-        "retriever": app_state.retriever is not None,
-        "llm": app_state.llm is not None,
-    }
-    logger.info(f"✅ 모듈 초기화 상태: {init_status}")
-
-    if not init_status["embeddings"] or not init_status["retriever"]:
-        logger.warning("⚠️ 필수 모듈(embeddings, retriever) 미초기화 - RAG 기능 제한됨")
-
+    app.state.search, app.state.search_mode = open_search()
+    app.state.llm = build_llm()
+    law_date = json.loads((CORPUS / "meta.json").read_text(encoding="utf-8"))["law_date"]
+    app.state.corpus = {"articles": len(load_articles()), "law_date": law_date}
+    app.state.limits = Limits(int(os.getenv("ASK_DAILY_CAP") or DAILY_CAP))
+    app.state.answering = anyio.CapacityLimiter(ANSWERS_AT_ONCE)
+    ask.load_sources()  # /api/article의 첫 요청이 기다리지 않게 미리 읽는다
+    if not app.state.origins:
+        logger.warning("ALLOWED_ORIGINS가 비어 있어 다른 주소의 화면에서는 이 서버를 부를 수 없습니다")
+    logger.info("켜짐: 버전 %s, 검색 %s", APP_VERSION, app.state.search_mode)
     yield
-    logger.info("🛑 서버 종료")
 
-app = FastAPI(
-    title="AI 법률 상담 챗봇",
-    description="RAG 기반 노동법 전문 상담",
-    version=APP_VERSION,
-    lifespan=lifespan
-)
 
-# CORS 미들웨어 (보안 강화)
-# 환경변수 ALLOWED_ORIGINS로 설정 (쉼표 구분), 미설정시 로컬 개발용만 허용
-DEFAULT_ORIGINS = [
-    "http://localhost:3000",
-    "http://localhost:7860",
-    "http://localhost:8000",
-]
-ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "").split(",") if os.getenv("ALLOWED_ORIGINS") else DEFAULT_ORIGINS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type", "Authorization"],
-)
+class Guard:
+    """본문이 MAX_BODY를 넘으면 413. 잡지 못한 오류는 이름만 적는다(오류 글에는 질문이 들어 있을 수 있다)."""
 
-# API 라우터 등록
-app.include_router(chat_router, prefix="/api", tags=["chat"])
-app.include_router(search_router, prefix="/api", tags=["search"])
-app.include_router(download_router, prefix="/api", tags=["download"])
+    def __init__(self, app):
+        self.app = app
 
-# 헬스체크
-@app.get("/api/health")
-async def health_check():
-    """헬스 체크 엔드포인트 - 모듈 상태 포함"""
-    modules_ready = {
-        "embeddings": app_state.embeddings is not None,
-        "retriever": app_state.retriever is not None,
-        "llm": app_state.llm is not None,
-    }
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        body, more = b"", True
+        while more:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body += message.get("body", b"")
+            more = message.get("more_body", False)
+            if len(body) > MAX_BODY:
+                return await JSONResponse({"detail": "보낸 글이 너무 깁니다."}, 413)(scope, receive, send)
+        pending, started = [{"type": "http.request", "body": body, "more_body": False}], False
 
-    # 필수 모듈(embeddings, retriever) 중 하나라도 없으면 degraded 상태
-    is_fully_ready = modules_ready["embeddings"] and modules_ready["retriever"]
+        async def replay():
+            return pending.pop() if pending else await receive()
 
-    return {
-        "status": "healthy" if is_fully_ready else "degraded",
-        "service": "law-chatbot-api",
-        "version": APP_VERSION,
-        "build_id": BUILD_ID,
-        "build_date": BUILD_DATE,
-        "modules": modules_ready,
-    }
+        async def watch(message):
+            nonlocal started
+            started = True
+            await send(message)
 
-# Next.js 정적 파일 서빙 (빌드 결과물)
-frontend_build_dir = Path(__file__).parent.parent / "frontend" / "out"
-if frontend_build_dir.exists():
-    logger.info(f"Mounting static files from: {frontend_build_dir}")
-    app.mount("/", StaticFiles(directory=str(frontend_build_dir), html=True), name="static")
-else:
-    logger.warning(f"Frontend build directory not found: {frontend_build_dir}")
+        try:
+            await self.app(scope, replay, watch)
+        except Exception as e:
+            logger.error("처리하지 못함: %s", type(e).__name__)
+            if not started:
+                await JSONResponse({"detail": "잠시 뒤에 다시 시도해 주세요."}, 500)(scope, receive, send)
 
-if __name__ == "__main__":
-    import uvicorn
-    
-    port = int(os.getenv("PORT", 7860))
-    host = os.getenv("HOST", "0.0.0.0")
-    debug = os.getenv("DEBUG", "False").lower() == "true"
-    
-    logger.info(f"Starting server on {host}:{port} (debug={debug})")
-    uvicorn.run(
-        app,
-        host=host,
-        port=port,
-    )
+
+def origins(value: str) -> list[str]:
+    return [o.strip().rstrip("/") for o in value.split(",") if o.strip()]
+
+
+def create_app(allowed: list[str]) -> FastAPI:
+    app = FastAPI(title="LawBot 답변 서버", version=APP_VERSION, lifespan=lifespan)
+    app.state.origins = allowed
+    app.add_middleware(Guard)
+    # 나중에 더한 것이 바깥이다. 413과 500에도 CORS 머리말이 붙어야 화면이 읽을 수 있다.
+    app.add_middleware(CORSMiddleware, allow_origins=allowed, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+    app.include_router(ask.router, prefix="/api")
+    app.include_router(chat.router, prefix="/api")
+
+    @app.exception_handler(TooMany)
+    async def too_many(request: Request, e: TooMany):
+        return JSONResponse({"detail": "잠시 뒤에 다시 물어봐 주세요.", "retry_after": e.retry_after}, 429)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request: Request, e: RequestValidationError):
+        # 기본 응답은 보낸 글을 그대로 되돌려준다
+        return JSONResponse({"detail": [{k: error[k] for k in ("type", "loc", "msg")} for error in e.errors()]}, 422)
+
+    @app.get("/api/health")
+    async def health(request: Request):
+        state = request.app.state
+        return {"status": "ok", "version": APP_VERSION, **state.corpus, "search": state.search_mode}
+
+    @app.get("/")
+    async def root():
+        return {"name": "LawBot 답변 서버", "message": "화면은 https://lawbot-public.vercel.app 에 있습니다."}
+
+    return app
+
+
+app = create_app(origins(os.getenv("ALLOWED_ORIGINS", "")))

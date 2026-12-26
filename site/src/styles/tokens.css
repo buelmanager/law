@@ -1,0 +1,45 @@
+/* 분야 색은 안내선, 이름표, 형광펜에만 쓴다. 글자는 늘 --ink이다. */
+:root {
+  --floor: #e9edec;
+  --plate: #fff;
+  --ink: #14191b;
+  --soft: #465054;
+  --rule: #c3cbc9;
+
+  --labor: #ffc61a;
+  --housing: #45b981;
+  --consumer: #62acf4;
+  --traffic: #ff8a72;
+  /* 지금 보는 분야의 선과 형광펜. 분야가 없는 화면은 노란색을 쓴다. */
+  --line: var(--labor);
+  --mark: #ffe28a;
+  --bad: #b3261e;
+
+  --font: 'LawBot Sans', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --pad: 20px;
+  --top: 60px;
+  --radius: 8px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-area='housing'] {
+  --line: var(--housing);
+  --mark: #bfe9d3;
+}
+[data-area='consumer'] {
+  --line: var(--consumer);
+  --mark: #c5e0fb;
+}
+[data-area='traffic'] {
+  --line: var(--traffic);
+  --mark: #ffd3c9;
+}
+@media (min-width: 640px) {
+  :root {
+    --pad: 40px;
+  }
+}
+@media (min-width: 900px) {
+  :root {
+    --top: 68px;
+  }
+}

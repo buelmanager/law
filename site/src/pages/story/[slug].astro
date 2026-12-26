@@ -1,0 +1,63 @@
+---
+import Claims from '../../components/Claims.astro';
+import Reading from '../../components/Reading.astro';
+import Sources from '../../components/Sources.astro';
+import { POSTS } from '../../data/posts.ts';
+import { ASK_ON } from '../../data/menu.ts';
+import { similarTo, STORIES } from '../../data/stories.ts';
+import Base from '../../layouts/Base.astro';
+import type { Story } from '../../lib/types.ts';
+
+export const getStaticPaths = () => STORIES.map((story) => ({ params: { slug: story.slug }, props: { story } }));
+
+interface Props {
+  story: Story;
+}
+const { story } = Astro.props;
+const { slug, area, title, excerpt, body, guide, blog, note } = story;
+
+const sources = [...new Set(note?.cites.map(({ source }) => source))];
+const posts = POSTS.filter(({ stories }) => stories?.includes(slug));
+const post = POSTS.find((item) => item.slug === blog);
+const next = [
+  // 바로 위에서 이어 준 글은 되풀이하지 않는다
+  ...posts.filter(({ slug }) => ASK_ON || slug !== blog).map((post) => ({ href: `/blog/${post.slug}`, title: post.title, blog: true })),
+  ...similarTo(story, Math.max(2, 4 - posts.length)).map((other) => ({ href: `/story/${other.slug}`, title: other.title })),
+];
+---
+
+<Base {title} {area} description={excerpt}>
+  <Reading kind="story" {slug} {area} {title} {guide} {post} {next}>
+    <p slot="about" class="about">자주 겪는 상황을 정리한 사연입니다. 답은 실려 있지 않습니다.</p>
+    <section class="sec tale" aria-label="사연">
+      <span class="lane" aria-hidden="true"></span>
+      <div class="plate">{body.split('\n\n').map((text) => <p>{text}</p>)}</div>
+    </section>
+    {
+      note && (
+        <section class="sec fix" aria-labelledby="fix">
+          <span class="lane" aria-hidden="true" />
+          <h2 id="fix">바로잡음</h2>
+          <div class="plate">
+            <Claims items={[note]} {sources} />
+          </div>
+        </section>
+      )
+    }
+    {
+      note && (
+        <p slot="report" class="report">
+          바로잡음에서 틀린 곳을 찾았다면 알려 주세요.{' '}
+          <a class="link" href="/contact#wrong">
+            틀린 내용 알리기
+          </a>
+        </p>
+      )
+    }
+    {note && <Sources slot="sources" ids={sources} />}
+  </Reading>
+</Base>
+
+<script>
+  import '../../scripts/article-panel.ts';
+</script>

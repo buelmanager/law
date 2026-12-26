@@ -9,68 +9,24 @@
 
 ---
 
-## 아키텍처
+## 현재 구조 (2026-12-26부터)
+
+새 사이트는 `site/`, 답변 서버는 `backend/`다. 설명은 `README.md`, 공개 순서는 `site/docs/release.md`를 따른다.
 
 ```
-사용자 질문
-    → 임베딩 (multilingual-e5-base, 768 dims)
-    → 벡터DB 검색 (ChromaDB)
-    → 관련 법령/판례 청크 추출
-    → LLM 컨텍스트로 전달 (Groq API - open-mixtral-8x7b)
-    → 답변 생성 + 출처 명시
-    → 면책 고지 첨부
+화면   site/     Astro 정적 사이트 + 문의 함수 → Vercel, 지금 주소 그대로 (공개 전)
+서버   backend/  FastAPI. POST /api/ask → 관련성 거르기 → 조문 검색(낱말 + 의미) → AI가 씀 → 인용 확인 → 뜻 확인
+자료   corpus/   시행 중인 조문 2,142개, 판례·해석례, 미리 만든 벡터(npz). 벡터DB는 없다
 ```
 
-### RAG (Retrieval-Augmented Generation) 우선 전략
+- **직접 질문은 꺼져 있다.** 답변 시험에 합격하기 전에는 `PUBLIC_ASK`를 켜지 않는다.
+- **AI**: Claude(`claude-sonnet-5-6`)가 쓰고 확인한다. 순서는 `LLM_ORDER`. haiku는 확인을 맡지 못한다.
+- **임베딩**: `backend/law/search.py`의 모델로 `tools/corpus/build_vectors.py`가 만든다. 조문이 바뀌면 다시 만든다.
+- **조문**: `tools/corpus/fetch_laws.py verify`로 공식 원문과 대조한다. 안내·블로그의 인용이 조문에 없으면 빌드가 멈춘다.
+- 새 코드는 `site/`와 `backend/`에 둔다. `web/`, `frontend/`, `data/`는 옛 사이트의 것이고 새 사이트를 공개한 뒤 정리한다.
+- `data/process/index_labor_laws.py`는 없어진 모듈을 불러 돌지 않는다. 저장소의 `Dockerfile`은 옛 서버용이라 새 서버를 담지 못한다.
 
-- 파인튜닝보다 RAG를 우선 적용한다.
-- 이유: 법령은 개정되므로 DB 업데이트만으로 최신 정보 반영 가능, 출처 명시 가능, 할루시네이션 감소.
-- 파인튜닝(QLoRA)은 RAG만으로 성능이 부족할 때 Phase 3에서 추가 적용.
-
----
-
-## 기술 스택 (확정)
-
-### 서버 인프라
-- **배포 플랫폼**: HuggingFace Spaces (Docker Space, 무료)
-  - 16GB RAM, 2vCPU, 50GB 스토리지
-  - 포트 7860 필수 (FastAPI에서 서빙)
-  - 항시 가동, 무료
-
-### AI 모델
-- **LLM**: Groq API (open-mixtral-8x7b) 또는 Mistral AI 폴백
-  - 무료 API, 빠른 응답 속도
-- **임베딩**: intfloat/multilingual-e5-base (768 dims, ~560MB)
-  - 로컬 sentence-transformers 사용 (HF Inference API 지원 중단으로 변경)
-  - e5-large (1024 dims) → e5-base (768 dims)로 다운그레이드 (메모리 최적화)
-- **벡터DB**: ChromaDB (경량, 메타데이터 필터링)
-- **검색**: BM25 + 벡터 하이브리드 검색
-
-### 프론트엔드
-- **Next.js** (React 기반, 정적 빌드 후 FastAPI에서 서빙)
-  - 채팅 UI, 법령 조문 하이라이트, 반응형 디자인
-
-### 백엔드
-- **FastAPI** (Python)
-  - LLM 추론 API, RAG 검색 API
-  - Next.js 정적 파일 서빙 (빌드 결과물)
-  - 포트 7860에서 통합 서빙
-
-### 배포 구조 (HuggingFace Spaces Docker)
-```
-Docker Container (HF Spaces, 포트 7860)
-├── FastAPI 서버
-│   ├── /api/chat          → LLM 추론 + RAG
-│   ├── /api/search        → 법령/판례 검색
-│   ├── /api/health        → 헬스체크
-│   └── /* (static)        → Next.js 빌드 결과물 서빙
-├── llama-cpp-python       → Qwen2.5-7B GGUF 로드
-├── ChromaDB               → 벡터 저장소
-└── Next.js (빌드 산출물)  → /app/frontend/out/
-```
-
-### 파인튜닝 (Phase 3)
-- QLoRA (unsloth + peft), Google Colab T4에서 실행
+> 아래의 "데이터 소스"부터는 대부분 **옛 사이트(web/, HF Spaces의 챗봇)의 기록**이다. 위의 내용과 다르면 위를 따른다.
 
 ---
 
@@ -559,7 +515,7 @@ const STORIES = [
 ### 무료 상담 신청 (contact.html)
 
 #### Web3Forms 연동
-- **Access Key**: 환경 변수로 관리. 상담 신청 화면은 내려서 쓰지 않는다.
+- **Access Key**: 환경 변수로 관리. 상담 신청 화면은 내렸고 새 사이트는 쓰지 않는다.
 - **제출 URL**: `https://api.web3forms.com/submit`
 - **리다이렉트**: `?success=true` 파라미터로 성공 메시지 표시
 

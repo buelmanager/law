@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.astro/
+src/font/
+# 저장소 맨 위 .gitignore가 파이썬의 lib/를 빼므로 되살린다
+!src/lib/

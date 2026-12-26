@@ -1,0 +1,43 @@
+---
+// 안내의 문장과 그 근거. 근거 본문은 화면에 한 번만 싣고(guide/[slug].astro) 여기서는 번호로 가리킨다.
+import { citeLabel } from '../lib/cite-label.ts';
+import type { P } from '../lib/guide.ts';
+import { assertQuote, getSource } from '../lib/laws.ts';
+import type { Cite } from '../lib/types.ts';
+
+interface Props {
+  items: P[];
+  /** 화면에 실은 근거의 id. 순서가 번호다. */
+  sources: string[];
+}
+const { items, sources } = Astro.props;
+
+/** 한 문장이 같은 조문의 구절 여럿을 들면 단추 하나로 묶는다 */
+function group(cites: Cite[]) {
+  const quotes = new Map<string, string[]>();
+  for (const cite of cites) {
+    assertQuote(cite);
+    quotes.set(cite.source, [...(quotes.get(cite.source) ?? []), cite.quote]);
+  }
+  return [...quotes];
+}
+---
+
+{
+  items.map(({ text, cites }) => (
+    <div class="claim">
+      <p>
+        <span class="claim-text">{text}</span>
+      </p>
+      {cites.length > 0 && (
+        <div class="cites">
+          {group(cites).map(([source, quotes]) => (
+            <a class="cite" href={getSource(source).url} data-source={sources.indexOf(source)} data-quotes={JSON.stringify(quotes)}>
+              {citeLabel(source, quotes)}
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  ))
+}

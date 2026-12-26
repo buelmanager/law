@@ -1,0 +1,49 @@
+---
+// 블로그의 한 문단과 그 근거. 안내의 Claims와 같은 모양이지만 문장이 이어져 있어 근거를 문단 끝에 모은다.
+// 근거를 누르면 그 근거가 받치는 문장에만 형광펜을 칠한다(scripts/passage.ts).
+import { citeLabel } from '../lib/cite-label.ts';
+import { assertQuote, getSource } from '../lib/laws.ts';
+import type { Sentence } from '../lib/post.ts';
+import type { Cite } from '../lib/types.ts';
+
+interface Props {
+  sentences: Sentence[];
+  /** 글의 근거. sentences가 번호로 가리킨다. */
+  cites: Cite[];
+  /** 화면에 실은 근거의 id. 순서가 번호다. */
+  sources: string[];
+}
+const { sentences, cites, sources } = Astro.props;
+
+const sourceOf = (n: number) => sources.indexOf(cites[n]!.source);
+const quotes = new Map<string, Set<string>>();
+for (const n of sentences.flatMap((sentence) => sentence.cites)) {
+  const cite = cites[n]!;
+  assertQuote(cite);
+  quotes.set(cite.source, (quotes.get(cite.source) ?? new Set()).add(cite.quote));
+}
+---
+
+<div class="claim">
+  <p>
+    {
+      sentences.map(({ text, cites }, i) => (
+        <>
+          {i > 0 && ' '}
+          <span data-by={cites.map(sourceOf).join(' ')}>{text}</span>
+        </>
+      ))
+    }
+  </p>
+  {
+    quotes.size > 0 && (
+      <div class="cites">
+        {[...quotes].map(([source, found]) => (
+          <a class="cite" href={getSource(source).url} data-source={sources.indexOf(source)} data-quotes={JSON.stringify([...found])}>
+            {citeLabel(source, [...found])}
+          </a>
+        ))}
+      </div>
+    )
+  }
+</div>

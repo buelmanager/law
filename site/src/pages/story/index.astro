@@ -1,0 +1,15 @@
+---
+import Ad from '../../components/Ad.astro';
+import Library from '../../components/Library.astro';
+import { STORIES } from '../../data/stories.ts';
+import Base from '../../layouts/Base.astro';
+
+const items = STORIES.map(({ slug, area, title }) => ({ slug, area, title }));
+---
+
+<Base title="법률 사연" description="자주 겪는 생활법률 상황을 정리한 사연 목록입니다.">
+  <h1>법률 사연</h1>
+  <p>자주 겪는 상황을 정리한 사연입니다. 답은 실려 있지 않습니다. 사연마다 맞는 안내나 물어볼 곳으로 이어집니다.</p>
+  <Library kind="story" {items} />
+  <Ad place="reading" />
+</Base>

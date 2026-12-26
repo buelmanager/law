@@ -1,0 +1,304 @@
+/* 안내 결과를 A4에 담는다. 메뉴와 단추를 빼고, 고른 답과 인용한 조항을 붙인다. */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm 14mm;
+  }
+  :root {
+    --pad: 0px;
+  }
+  /* base.css가 뒤에 와도 이긴다 */
+  html body {
+    background: none;
+    font-size: 10pt;
+    line-height: 1.45;
+  }
+  .skip,
+  body > header,
+  body > footer,
+  dialog,
+  .question,
+  .guide button,
+  .guide .btn,
+  .sec.books,
+  .sec.stories,
+  .home-link,
+  .print-help,
+  .scale,
+  .further p,
+  .more > summary,
+  .trail li::before,
+  .trail li::after,
+  .trail :is(.now, .todo),
+  .trail .lead,
+  .run > .trail::after,
+  .run::before,
+  .stop > h2::before,
+  .deadlines::before,
+  .time::before,
+  .time > li::before,
+  .time > li::after {
+    display: none !important;
+  }
+  html :focus-visible {
+    outline: none;
+  }
+  html .shell,
+  html main {
+    max-width: none;
+    min-height: 0;
+    padding: 0;
+  }
+  .guide,
+  .run,
+  .sec:not(.stories, .books),
+  .steps,
+  .time {
+    display: block !important;
+  }
+  .print-head {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 5mm;
+    padding-bottom: 1.5mm;
+    border-bottom: 0.5pt solid #000;
+    font-size: 9pt;
+  }
+
+  .run > .trail {
+    padding: 0;
+  }
+  .trail li {
+    min-height: 0;
+    padding: 0;
+  }
+  .trail .start .k {
+    display: none;
+  }
+  .trail .start h1 {
+    margin-bottom: 3mm;
+    font-size: 19pt;
+    letter-spacing: -0.035em;
+  }
+  .trail .answer:not([hidden]) {
+    display: flex;
+    gap: 3mm;
+  }
+  .trail .answer .k {
+    display: inline;
+  }
+  .trail .k,
+  .trail .v {
+    font-size: 10pt;
+  }
+
+  .slab {
+    margin: 4mm 0 0;
+    padding: 1mm 5mm;
+    border-left: 3mm solid var(--line);
+    border-radius: 0;
+    background: none;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .slab h2 {
+    font-size: 10pt;
+  }
+  .slab .claim:first-of-type p {
+    max-width: none;
+    font-size: 13pt;
+  }
+  .slab .claim + .claim {
+    font-size: 10pt;
+  }
+  .claim p {
+    max-width: none;
+  }
+  .claim {
+    break-inside: avoid;
+  }
+  .steps .claim,
+  .time .claim {
+    margin-top: 1mm;
+  }
+  .cites {
+    gap: 0 4mm;
+  }
+  .guide .cite {
+    min-height: 0;
+    padding: 0;
+    font-size: 9pt;
+    font-weight: 400;
+    text-decoration: none;
+  }
+  .guide .cite::before {
+    display: none;
+  }
+  .guide .cites::before {
+    content: '근거';
+    color: #444;
+    font-size: 9pt;
+  }
+  html [data-cited] .claim-text {
+    background: none;
+    box-shadow: none;
+  }
+  .note {
+    padding: 3mm 0 0;
+    font-size: 9pt;
+  }
+  .sec {
+    padding-top: 5mm;
+  }
+  .sec > h2 {
+    padding: 0;
+    font-size: 13.5pt;
+    line-height: 1.4;
+    break-after: avoid;
+  }
+  .steps > li {
+    display: grid;
+    grid-template-columns: 8mm minmax(0, 1fr);
+    margin-top: 2mm;
+    padding: 0;
+    background: none;
+  }
+  .steps > li::before {
+    grid-row: 1 / 3;
+    margin: 0;
+    font-size: 14pt;
+    line-height: 1.3;
+  }
+  .steps li > div {
+    grid-column: 2;
+  }
+  .steps h3,
+  .time h3 {
+    padding: 0;
+    font-size: 11pt;
+    break-after: avoid;
+  }
+  .time > li {
+    display: grid;
+    grid-template-columns: 45mm minmax(0, 1fr);
+    gap: 5mm;
+    padding: 1.5mm 0;
+    border-bottom: 0.5pt solid #999;
+  }
+  .time .claim:first-child {
+    margin: 0;
+  }
+  /* 전화번호는 한 줄씩 */
+  .further ul a {
+    display: flex;
+    gap: 3mm;
+    min-height: 0;
+    padding: 1mm 0;
+    font-size: 10pt;
+  }
+  .further ul b {
+    font-size: 12pt;
+    line-height: 1.2;
+  }
+  .further ul strong {
+    margin-right: 2mm;
+  }
+  .further ul br {
+    display: none;
+  }
+  /* 고른 답에 맞는 결과만. 스크립트가 없으면(data-state 없음) 모든 결과가 조건과 함께 펼쳐진다. */
+  .result:not([open]) {
+    display: block;
+  }
+  .guide[data-state] > .result:not([open]) {
+    display: none;
+  }
+  /* noscript가 듣지 않는 때(스크립트 파일만 못 받음)에도 조건을 보인다 */
+  .guide:not([data-state]) > .result > summary {
+    display: block;
+  }
+  .result > summary {
+    margin: 8mm 0 3mm;
+    padding: 3mm 4mm;
+    box-shadow: 0 0 0 0.5pt #000;
+    break-after: avoid;
+  }
+  /* 아직 답하는 중이면 결론을 싣지 않는다 */
+  .guide[data-state='asking'] + .print-wait {
+    display: block;
+    margin-top: 6mm;
+    font-size: 13pt;
+    font-weight: 600;
+  }
+  .guide[data-state='asking'] .answer,
+  .guide[data-state='asking'] ~ .sources {
+    display: none !important;
+  }
+  details::details-content {
+    display: block;
+    content-visibility: visible;
+    height: auto;
+  }
+
+  .sources {
+    display: block;
+    margin-top: 6mm;
+    padding-top: 4mm;
+    border-top: 1.5pt solid #000;
+    columns: 2;
+    column-gap: 6mm;
+    font-size: 8pt;
+    line-height: 1.42;
+  }
+  .sources > h2,
+  .sources > p {
+    column-span: all;
+  }
+  .sources > h2 {
+    font-size: 13pt;
+  }
+  .sources > p {
+    margin-bottom: 2mm;
+  }
+  /* 스크립트가 없으면 자르지 않는다 */
+  .sources:not(:has(.cut)) > p {
+    display: none;
+  }
+  .sources article:not([hidden]) {
+    display: block;
+    margin-bottom: 2.4mm;
+  }
+  .sources h3 {
+    font-size: 9pt;
+    break-after: avoid;
+  }
+  .sources article > p {
+    color: #444;
+    font-size: 7.5pt;
+    line-height: 1.35;
+    break-after: avoid;
+  }
+  /* grid인 채로 단이나 쪽을 넘으면 Chrome이 줄을 다음 글 위에 찍는다 */
+  .sources .article-text {
+    display: block;
+    margin: 0.8mm 0 0;
+    line-height: 1.42;
+    white-space: pre-line;
+  }
+  .sources .article-text p + p {
+    margin-top: 0.8mm;
+  }
+  .article-text p {
+    color: #000 !important;
+    orphans: 2;
+    widows: 2;
+  }
+  html mark {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    text-decoration: underline;
+    text-decoration-thickness: 1pt;
+    text-underline-offset: 3px;
+  }
+}

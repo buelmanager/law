@@ -1,0 +1,313 @@
+---
+import { ASK_ON } from '../data/menu.ts';
+import { SITE } from '../data/site.ts';
+import Base from '../layouts/Base.astro';
+import { CONTACT_TYPES, LIMITS, PROBLEMS } from '../lib/contact.ts';
+
+const HINTS = {
+  usage: '쓰는 방법이 궁금합니다',
+  trouble: '화면이 이상하거나 쓰기 불편합니다',
+  wrong_answer: ASK_ON ? '안내나 답변의 내용이 틀린 것 같습니다' : '안내나 글의 내용이 틀린 것 같습니다',
+};
+const types = Object.entries(CONTACT_TYPES) as [keyof typeof CONTACT_TYPES, string][];
+---
+
+<Base title="문의" description={`${SITE.name}을 쓰면서 궁금한 점, 불편한 점, 틀린 내용을 알려 주는 곳입니다.`}>
+  <div class="contact">
+    <div>
+      <h1>문의</h1>
+      <p>쓰면서 막히거나 이상한 점을 알려 주세요.</p>
+      <div class="limit">
+        <p><strong>개별 사건 상담에는 답하지 않습니다.</strong></p>
+        <p>내 사건에 관한 상담은 대한법률구조공단에 물어볼 수 있습니다.</p>
+        <a class="link" href="tel:132">대한법률구조공단 132</a>
+      </div>
+    </div>
+
+    <div>
+      {/* 스크립트가 없으면 함수가 /contact#sent, /contact#failed처럼 돌려보낸다 */}
+      <section id="sent" class="result" tabindex="-1">
+        <h2 tabindex="-1">문의를 보냈습니다</h2>
+        <p>연락처를 적으셨으면 확인하고 그곳으로 답장합니다. 적지 않으셨으면 답장 없이 내용만 확인합니다.</p>
+        <p class="go"><a class="btn" href="/">상황 고르기</a><a class="link" href="/contact">다른 문의 보내기</a></p>
+      </section>
+      {
+        Object.entries(PROBLEMS).map(([id, text]) => (
+          <p id={id} class="result note" tabindex="-1">
+            {text} 뒤로 가기를 누르면 쓴 글이 남아 있습니다.
+          </p>
+        ))
+      }
+
+      <form method="post" action="/api/contact">
+        <fieldset>
+          <legend>어떤 문의인가요?</legend>
+          {
+            types.map(([value, label], i) => (
+              <label class="pick">
+                <input type="radio" name="type" value={value} checked={i === 0} />
+                <span>
+                  <strong>{label}</strong>
+                  {HINTS[value]}
+                </span>
+              </label>
+            ))
+          }
+        </fieldset>
+
+        {/* 답변 화면에서 오류 신고로 들어왔을 때만 스크립트가 보여 준다 */}
+        <template id="report">
+          <div class="report">
+            <dl>
+              <dt>질문</dt>
+              <dd data-part="question"></dd>
+              <dt>답</dt>
+              <dd data-part="answer"></dd>
+            </dl>
+            <label class="pick">
+              <input type="checkbox" name="consent" autocomplete="off" />
+              <strong>이 질문과 답을 함께 보냅니다</strong>
+            </label>
+            <p class="help">켜지 않으면 질문과 답은 보내지 않습니다. 번호와 메일 주소처럼 보이는 글자는 가렸습니다.</p>
+          </div>
+        </template>
+
+        <div class="field">
+          <label for="message">내용 (꼭 적어 주세요)<span class="which">어느 문장이 틀렸는지 적어 주세요.</span></label>
+          <textarea
+            id="message"
+            name="message"
+            rows="5"
+            required
+            minlength={LIMITS.minMessage}
+            maxlength={LIMITS.message}
+            placeholder="어느 화면에서 무엇이 궁금하거나 불편했나요?"
+            aria-describedby="message-help"></textarea>
+          <p class="error" id="message-error" role="alert" hidden>{PROBLEMS.invalid}</p>
+          <p class="note personal" id="personal" role="status"></p>
+          <p class="help" id="message-help">{LIMITS.message.toLocaleString('ko')}자까지 적을 수 있습니다. 이름이나 주민등록번호는 적지 않아도 됩니다.</p>
+        </div>
+
+        <div class="field">
+          <label for="reply">답장받을 연락처 (안 적어도 됩니다)</label>
+          <input
+            type="text"
+            id="reply"
+            name="reply"
+            maxlength={LIMITS.reply}
+            placeholder="메일 주소나 전화번호"
+            aria-describedby="reply-help"
+          />
+          <p class="help" id="reply-help">적지 않으면 답장을 드릴 수 없습니다. 답장에만 씁니다.</p>
+        </div>
+
+        {/* 자동으로 글을 뿌리는 프로그램을 거르는 칸 */}
+        <input type="text" name="website" tabindex="-1" autocomplete="off" hidden />
+
+        <p id="page" hidden>보던 화면의 주소도 함께 보냅니다: <span></span></p>
+        <p>보낸 내용은 운영자의 텔레그램 방으로 갑니다.</p>
+        <p class="policy"><a class="link" href="/privacy">개인정보 안내</a></p>
+        <button class="btn">보내기</button>
+        <p class="status" id="status" role="status"></p>
+      </form>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import '../scripts/contact.ts';
+</script>
+
+<style>
+  .contact {
+    display: grid;
+    gap: 28px;
+  }
+  .limit {
+    margin-top: 16px;
+    padding: 14px 16px 6px;
+    border-radius: var(--radius);
+    background: var(--mark);
+  }
+  strong {
+    font-weight: 600;
+  }
+
+  .result {
+    display: none;
+  }
+  .result:target,
+  .result[data-shown] {
+    display: block;
+  }
+  /* 보낸 뒤에는 폼도, 앞서 못 보냈다는 글도 치운다 */
+  :is(#sent:target, #sent[data-shown]) ~ * {
+    display: none;
+  }
+  #sent h2 {
+    margin-bottom: 12px;
+    font-size: 24px;
+  }
+  .go {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 24px;
+    margin-top: 24px;
+  }
+  .note {
+    margin-bottom: 24px;
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    background: var(--mark);
+  }
+
+  fieldset {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    margin: 0 0 24px;
+    padding: 0;
+    border: 0;
+  }
+  legend,
+  .field > label {
+    display: block;
+    margin-bottom: 8px;
+    padding: 0;
+    font-weight: 600;
+  }
+  /* 누르는 판은 테두리로 표지판과 구별한다 */
+  .pick {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 10px 16px;
+    border-radius: var(--radius);
+    background: var(--plate);
+    box-shadow: inset 0 0 0 1px #7f8a8d;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: background-color 0.12s;
+  }
+  fieldset strong {
+    display: block;
+  }
+  .pick:has(:checked) {
+    background: var(--line);
+  }
+  .pick:has(:focus-visible) {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .pick:hover {
+      box-shadow: inset 0 0 0 2px var(--ink);
+    }
+  }
+  [type='radio'],
+  [type='checkbox'] {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    accent-color: var(--ink);
+  }
+  .pick:has(:focus-visible) input {
+    outline: none;
+  }
+
+  .report {
+    margin-bottom: 24px;
+  }
+  dl {
+    max-height: 260px;
+    margin-bottom: 8px;
+    padding: 14px 16px;
+    border-radius: var(--radius);
+    background: var(--plate);
+    overflow-y: auto;
+  }
+  dt {
+    font-weight: 600;
+  }
+  dd {
+    white-space: pre-line;
+  }
+  dd + dt {
+    margin-top: 12px;
+  }
+
+  .field {
+    margin-bottom: 24px;
+  }
+  /* 틀린 내용을 알릴 때만. 스크립트가 없어도 고르면 나온다. */
+  .which {
+    display: none;
+    font-weight: 400;
+  }
+  form:has([value='wrong_answer']:checked) .which {
+    display: block;
+  }
+  textarea,
+  [type='text'] {
+    display: block;
+    width: 100%;
+    padding: 12px 14px;
+    border: 2px solid var(--ink);
+    border-radius: var(--radius);
+    background: var(--plate);
+    line-height: 1.55;
+  }
+  [hidden] {
+    display: none;
+  }
+  textarea {
+    min-height: 150px;
+    resize: vertical;
+  }
+  ::placeholder {
+    color: #5d686c;
+    opacity: 1;
+  }
+  [aria-invalid] {
+    border-color: var(--bad);
+  }
+  .help {
+    margin-top: 6px;
+    color: var(--soft);
+    font-size: 16px;
+    text-wrap: pretty;
+  }
+  .error {
+    margin-top: 6px;
+    color: var(--bad);
+    font-weight: 500;
+  }
+  .personal {
+    margin: 8px 0 0;
+  }
+  .personal:empty {
+    display: none;
+  }
+  .policy {
+    margin-bottom: 12px;
+  }
+  .status {
+    margin-top: 12px;
+    font-weight: 500;
+  }
+
+  @media (max-width: 639px) {
+    form .btn {
+      width: 100%;
+    }
+  }
+  @media (min-width: 900px) {
+    .contact {
+      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+      gap: 80px;
+    }
+  }
+</style>

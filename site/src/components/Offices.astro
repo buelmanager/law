@@ -1,0 +1,60 @@
+---
+import { OFFICES, type Tel } from '../data/offices.ts';
+
+interface Props {
+  tels?: Tel[];
+}
+const { tels = ['132', '1350', '1372'] } = Astro.props;
+---
+
+<ul>
+  {
+    tels.map((tel) => (
+      <li>
+        <a href={`tel:${tel}`}>
+          <b>{tel}</b>
+          <span>
+            <strong>{OFFICES[tel].name}</strong>
+            <br />
+            {OFFICES[tel].about}
+          </span>
+        </a>
+      </li>
+    ))
+  }
+</ul>
+
+<style>
+  ul {
+    border-top: 1px solid var(--rule);
+  }
+  li {
+    border-bottom: 1px solid var(--rule);
+  }
+  a {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-items: center;
+    min-height: 72px;
+    padding: 10px 0;
+    font-size: 16px;
+    line-height: 1.45;
+    text-decoration: none;
+  }
+  b {
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  strong {
+    font-weight: 600;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    a:hover strong,
+    a:hover b {
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 5px;
+    }
+  }
+</style>

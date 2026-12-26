@@ -226,7 +226,7 @@ Error: npm ERR! or pip ERR! 또는 Dockerfile 에러
 
 **Step 2**: 로컬에서 재현 (Docker Desktop 필요)
 ```bash
-cd /Users/chulheewon/development/proj/law
+cd <저장소 폴더>
 docker build -t law-chatbot:latest .
 ```
 

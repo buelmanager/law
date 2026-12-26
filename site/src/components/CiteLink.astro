@@ -1,0 +1,23 @@
+---
+// 근거 링크. 누르면 근거 보기가 열리고, 스크립트가 없으면 국가법령정보센터의 그 근거로 간다.
+// 답 문장에도 형광펜을 칠하려면 class="claim" 안에 문장(class="claim-text")과 함께 넣는다.
+import { assertQuote, getSource } from '../lib/laws.ts';
+
+interface Props {
+  /** 조문, 판례, 해석례의 id */
+  source: string;
+  /** 조문 본문이나 판례·해석례의 요지에 그대로 있는 구절. 없으면 빌드가 멈춘다. */
+  quote: string;
+  label: string;
+}
+const { source, quote, label } = Astro.props;
+assertQuote({ source, quote });
+
+const data = getSource(source);
+---
+
+<a class="cite" href={data.url} data-article={JSON.stringify(data)} data-quotes={JSON.stringify([quote])}>{label}</a>
+
+<script>
+  import '../scripts/article-panel.ts';
+</script>

@@ -1,0 +1,461 @@
+---
+import Ad from '../components/Ad.astro';
+import Offices from '../components/Offices.astro';
+import { AREAS } from '../data/areas.ts';
+import { GUIDES, isLead } from '../data/guides.ts';
+import { ASK_ON } from '../data/menu.ts';
+import Base from '../layouts/Base.astro';
+
+const areas = AREAS.map((area) => {
+  const guides = GUIDES.filter((guide) => guide.area === area.id);
+  return { ...area, lead: guides.filter(isLead), rest: guides.filter((guide) => !isLead(guide)) };
+});
+---
+
+<Base title="상황별 생활법률 안내" description="비슷한 상황을 고르면 지금 할 일과 기한을 법 조문과 함께 알려 드립니다.">
+  <noscript slot="head">
+    <style is:inline>
+      .direct form {
+        display: none !important;
+      }
+      .direct .plain {
+        display: flex !important;
+      }
+    </style>
+  </noscript>
+  <div class="home">
+    <div class="left">
+      <div class="hero">
+        <h1>지금 무슨 일이<br />있었나요?</h1>
+        <p>비슷한 상황을 골라 주세요. 글을 쓰지 않아도 됩니다.</p>
+      </div>
+      <div class="direct">
+        {
+          ASK_ON ? (
+            <>
+              <form autocomplete="off">
+                <label for="question">목록에 없으면 직접 적어 주세요</label>
+                {/* 스크립트가 늦어도 쓴 글이 주소에 붙지 않게 name을 두지 않는다 */}
+                <textarea id="question" rows="2" maxlength="500" placeholder="예: 퇴직금은 언제까지 받아야 하나요?" aria-describedby="question-help" />
+                <p id="question-help">사람이 아니라 AI가 답합니다. 이름과 연락처는 적지 마세요.</p>
+                <button class="btn">질문하기</button>
+              </form>
+              <a class="btn plain" href="/ask">
+                목록에 없으면 직접 질문하기
+              </a>
+            </>
+          ) : (
+            <>
+              <h2>목록에 없으면 물어볼 곳</h2>
+              <Offices />
+            </>
+          )
+        }
+      </div>
+    </div>
+    {
+      areas.map(({ id, name, law, lead, rest }, i) => (
+        <>
+          <span class="line" style={`--i: ${i + 1}; --c: var(--${id})`} aria-hidden="true" />
+          <section class="area" style={`--i: ${i + 1}; --c: var(--${id})`} aria-labelledby={id}>
+            <h2 id={id}>
+              {name}
+              {law && <span>{law}</span>}
+            </h2>
+            <ul>
+              {lead.map(({ slug, title }, n) => (
+                <li>
+                  <a class="situation" href={`/guide/${slug}`}>
+                    {title}
+                    {i === 0 && n === 0 && <small>질문 2~3개로 할 일을 알려 드려요</small>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+            {rest.length > 0 && (
+              <details>
+                <summary>
+                  <span class="sr">{name} 상황 </span>
+                  <span class="closed">{rest.length}개 더 보기</span>
+                  <span class="opened">접기</span>
+                </summary>
+                <ul>
+                  {rest.map(({ slug, title }) => (
+                    <li>
+                      <a class="situation" href={`/guide/${slug}`}>
+                        {title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </section>
+        </>
+      ))
+    }
+    {
+      !ASK_ON && (
+        <section class="offices" id="offices" aria-labelledby="offices-title">
+          <h2 id="offices-title">목록에 없으면 물어볼 곳</h2>
+          <Offices />
+        </section>
+      )
+    }
+  </div>
+  <Ad place="home" />
+  <div class="dock">
+    {
+      ASK_ON ? (
+        <a class="btn" href="/ask">
+          목록에 없으면 직접 질문하기
+        </a>
+      ) : (
+        <a class="btn" href="#offices">
+          목록에 없으면 전화로 물어보기
+        </a>
+      )
+    }
+  </div>
+</Base>
+
+<script>
+  import { openWith } from '../scripts/handoff.ts';
+
+  document.querySelector('.direct form')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const question = document.querySelector<HTMLTextAreaElement>('#question')!.value.trim();
+    openWith('/ask', { question });
+  });
+</script>
+
+<style>
+  /* 머리에서 내려온 네 선이 분야마다 갈라져 이름표에 닿는다 */
+  .home {
+    --lane: 6px;
+    --between: 4px;
+    --above: 32px;
+    --tag: 34px;
+    --gap: 22px;
+    --edge: #747f82;
+    display: grid;
+    grid-template-columns: calc(var(--lane) * 4 + var(--between) * 3 + 12px) minmax(0, 1fr);
+    row-gap: var(--gap);
+    /* 첫 화면은 위를 조금 당겨 첫 상황이 바로 보이게 한다 */
+    margin-top: -8px;
+  }
+  .left {
+    grid-area: 1 / 2;
+  }
+  h1 {
+    margin-bottom: 8px;
+    font-size: 33px;
+    line-height: 1.22;
+    letter-spacing: -0.04em;
+  }
+  .hero p {
+    color: var(--soft);
+    text-wrap: pretty;
+  }
+  .direct {
+    display: none;
+  }
+  /* 바로 앞 칸의 끝에서 사이와 이름표 높이의 반만큼 더 내려와 이름표 가운데에 닿는다 */
+  .line {
+    grid-area: 1 / 1 / calc(var(--i) + 1) / 2;
+    margin: calc(8px - var(--above)) 0 calc(-1 * (var(--gap) + (var(--tag) + var(--lane)) / 2))
+      calc((var(--lane) + var(--between)) * (4 - var(--i)));
+    border: 0 solid var(--c);
+    border-width: 0 0 var(--lane) var(--lane);
+    border-bottom-left-radius: 14px;
+    pointer-events: none;
+    animation: draw 0.8s var(--ease) both;
+    animation-delay: calc(var(--i) * 70ms);
+  }
+  @keyframes draw {
+    from {
+      clip-path: inset(0 0 100% 0);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+  .area {
+    position: relative;
+    grid-area: calc(var(--i) + 1) / 2;
+    min-width: 0;
+  }
+  .area h2 {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--tag);
+    padding: 0 14px;
+    border-radius: 0 var(--radius) var(--radius) 0;
+    background: var(--c);
+    font-size: 17px;
+    letter-spacing: -0.01em;
+  }
+  .area h2 span {
+    font-size: 16px;
+    font-weight: 500;
+  }
+  .area ul {
+    display: grid;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .area li {
+    display: flex;
+  }
+  /* 네 분야가 한눈에 들어오게 "더 보기"는 이름표 줄의 오른쪽 끝에 둔다. 펼친 상황은 목록 아래에 이어진다. */
+  .area details ul {
+    margin-top: 6px;
+  }
+  summary {
+    position: absolute;
+    top: calc((var(--tag) - 44px) / 2);
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    font-size: 16px;
+    font-weight: 500;
+    cursor: pointer;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::after {
+    content: '';
+    width: 8px;
+    height: 8px;
+    margin: -5px 3px 0 0;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  [open] > summary::after {
+    margin-top: 5px;
+    transform: rotate(225deg);
+  }
+  .opened,
+  [open] .closed {
+    display: none;
+  }
+  [open] .opened {
+    display: inline;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .situation {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: 100%;
+    min-height: 50px;
+    padding: 11px 44px 11px 16px;
+    border-radius: var(--radius);
+    background: var(--plate);
+    box-shadow: inset 0 0 0 1px var(--edge);
+    font-weight: 500;
+    line-height: 1.4;
+    text-decoration: none;
+    transition:
+      background-color 0.12s,
+      transform 0.12s var(--ease);
+  }
+  .situation::after {
+    content: '';
+    position: absolute;
+    top: calc(50% - 5px);
+    right: 18px;
+    width: 9px;
+    height: 9px;
+    border: solid currentColor;
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg);
+  }
+  .situation:active {
+    transform: translateY(1px) scale(0.985);
+  }
+  /* 가장 앞의 상황 하나는 분야 색으로 채워 무엇을 누르는 화면인지 보인다 */
+  .situation:has(small) {
+    padding-block: 15px;
+    background: var(--c);
+    box-shadow: none;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+  small {
+    margin-top: 2px;
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+  .offices {
+    grid-area: 6 / 2;
+  }
+  .offices h2,
+  .direct h2 {
+    margin-bottom: 12px;
+    font-size: 21px;
+  }
+  /* 글이 끝나면 바닥글 위에서 멈춘다 */
+  .dock {
+    position: sticky;
+    z-index: 2;
+    bottom: 0;
+    margin: 32px calc(-1 * var(--pad)) -64px;
+    padding: 10px var(--pad) calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--rule);
+    background: var(--plate);
+  }
+  .dock .btn {
+    width: 100%;
+  }
+
+  @media (max-width: 359px) {
+    h1 {
+      font-size: 29px;
+    }
+  }
+  /* 이름표와 "더 보기"가 한 줄에 들어가게 */
+  @media (max-width: 374px) {
+    .area h2 span {
+      display: none;
+    }
+  }
+  @media (min-width: 640px) and (max-width: 899px) {
+    .area ul {
+      grid-template-columns: 1fr 1fr;
+    }
+    .area li:has(small),
+    details li:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    summary:hover {
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 5px;
+    }
+    .situation:hover {
+      background: var(--c);
+      transform: translateY(-2px);
+    }
+    .situation:has(small):hover {
+      background: var(--ink);
+      color: #fff;
+    }
+  }
+
+  @media (min-width: 900px) {
+    .home {
+      --lane: 11px;
+      --between: 7px;
+      --above: 48px;
+      --tag: 38px;
+      --gap: 26px;
+      grid-template-columns: minmax(0, 1fr) calc(var(--lane) * 4 + var(--between) * 3 + 22px) minmax(0, 1.42fr);
+      /* 첫 이름표 위에서 선이 굽을 자리 */
+      grid-template-rows: 1px repeat(4, auto);
+      margin-top: -32px;
+    }
+    .left {
+      grid-area: 1 / 1 / 6 / 2;
+      padding: 32px 44px 0 0;
+    }
+    /* 상황 목록이 길어 내려가도 직접 적는 칸이 곁에 남는다 */
+    .left > div:last-child {
+      position: sticky;
+      top: 32px;
+    }
+    h1 {
+      margin-bottom: 16px;
+      font-size: 58px;
+      line-height: 1.14;
+    }
+    .hero p {
+      font-size: 19px;
+    }
+    .direct {
+      display: block;
+      margin-top: 48px;
+    }
+    .line {
+      grid-column: 2;
+      margin-top: calc(32px - var(--above));
+      border-bottom-left-radius: 26px;
+    }
+    .area {
+      grid-column: 3;
+    }
+    .area h2 {
+      font-size: 18px;
+    }
+    .area ul {
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .area details ul {
+      margin-top: 8px;
+    }
+    .area li:has(small),
+    details li:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+    .situation {
+      min-height: 58px;
+      padding-left: 18px;
+    }
+    .situation:has(small) {
+      min-height: 92px;
+      font-size: 25px;
+    }
+    .offices,
+    .dock {
+      display: none;
+    }
+  }
+
+  label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+  textarea {
+    display: block;
+    width: 100%;
+    min-height: 88px;
+    padding: 14px 16px;
+    border: 2px solid var(--ink);
+    border-radius: var(--radius);
+    background: var(--plate);
+    line-height: 1.55;
+    resize: vertical;
+  }
+  textarea::placeholder {
+    color: #5d686c;
+    opacity: 1;
+  }
+  #question-help {
+    margin: 6px 0 12px;
+    color: var(--soft);
+    font-size: 16px;
+  }
+  .plain {
+    display: none;
+  }
+</style>

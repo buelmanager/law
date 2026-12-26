@@ -1,0 +1,103 @@
+---
+import { MENU } from '../data/menu.ts';
+import { SITE } from '../data/site.ts';
+
+interface Props {
+  /** 지금 화면의 주소. 끝에 .html이나 /가 없다. */
+  path: string;
+}
+const { path } = Astro.props;
+
+const current = (href: string) => {
+  if (path === href) return 'page';
+  const inside = href === '/' ? path.startsWith('/guide/') : path.startsWith(`${href}/`);
+  return inside ? 'true' : undefined;
+};
+/** 휴대폰 머리에 자리가 없는 둘. 바닥글에는 늘 있다. */
+const WIDE_ONLY = ['/', '/ask'];
+---
+
+<header>
+  <div>
+    <a class="logo" href="/">{SITE.name}</a>
+    <nav aria-label="메뉴">
+      {
+        MENU.map(({ href, label }) => (
+          <a {href} class:list={{ wide: WIDE_ONLY.includes(href) }} aria-current={current(href)}>
+            {label}
+          </a>
+        ))
+      }
+    </nav>
+  </div>
+</header>
+
+<style>
+  header {
+    background: var(--plate);
+  }
+  div {
+    display: flex;
+    align-items: center;
+    max-width: 1280px;
+    height: var(--top);
+    margin: 0 auto;
+    padding: 0 var(--pad);
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin-right: auto;
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    text-decoration: none;
+  }
+  nav {
+    display: flex;
+    /* 마지막 말의 끝이 오른쪽 선에 닿는다 */
+    margin-right: -10px;
+  }
+  nav a {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: 16px;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  /* 밑줄은 글자 너비만큼만 긋는다 */
+  nav a::after {
+    content: '';
+    position: absolute;
+    right: 10px;
+    bottom: 0;
+    left: 10px;
+    height: 3px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    nav a:hover::after {
+      background: var(--rule);
+    }
+  }
+  nav a[aria-current]::after {
+    background: var(--ink);
+  }
+  @media (max-width: 639px) {
+    nav .wide {
+      display: none;
+    }
+  }
+  @media (min-width: 900px) {
+    .logo {
+      font-size: 24px;
+    }
+    nav {
+      gap: 12px;
+    }
+  }
+</style>

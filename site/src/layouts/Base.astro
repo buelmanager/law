@@ -1,0 +1,73 @@
+---
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import { SITE, VERIFICATION } from '../data/site.ts';
+import font from '../font/lawbot-sans.woff2?url';
+import type { Area } from '../lib/types.ts';
+import '../styles/base.css';
+
+interface Props {
+  /** 뒤에 " | LawBot"이 붙는다 */
+  title: string;
+  description: string;
+  /** 안내선과 형광펜의 색 */
+  area?: Area;
+}
+const { title, description, area } = Astro.props;
+// 빌드할 때는 /ask.html, /index.html처럼 나온다
+const path = Astro.url.pathname.replace(/(index)?\.html$/, '').replace(/(.)\/$/, '$1');
+const url = new URL(path, SITE.url).href;
+const fullTitle = `${title} | ${SITE.name}`;
+---
+
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={url} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={url} />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:image" content={new URL('/og.png', SITE.url).href} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="naver-site-verification" content={VERIFICATION.naver} />
+    <meta name="google-site-verification" content={VERIFICATION.google} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />
+    <slot name="head" />
+  </head>
+  <body data-area={area}>
+    <a class="skip" href="#main">본문 바로 가기</a>
+    <Header {path} />
+    <div class="shell">
+      <main id="main" tabindex="-1"><slot /></main>
+    </div>
+    <dialog id="article" class="article" aria-labelledby="article-title">
+      <div class="article-bar">
+        <span>근거 보기</span>
+        <button type="button" class="link" data-part="close">닫기</button>
+      </div>
+      <div class="article-in">
+        <h2 id="article-title" tabindex="-1" data-part="title"></h2>
+        <p class="article-date" data-part="date"></p>
+        <div class="article-text" data-part="text"></div>
+        <a class="link" target="_blank" rel="noopener" data-part="link">국가법령정보센터에서 보기 (새 창)</a>
+      </div>
+    </dialog>
+    <Footer />
+    <script>
+      // 넘기지 못한 글이 탭에 남아 있으면 어느 화면이든 열리자마자 지운다
+      import '../scripts/handoff.ts';
+      import '../scripts/old-site.ts';
+    </script>
+  </body>
+</html>

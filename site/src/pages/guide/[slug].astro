@@ -1,0 +1,278 @@
+---
+import Claims from '../../components/Claims.astro';
+import Offices from '../../components/Offices.astro';
+import { GUIDES } from '../../data/guides.ts';
+import { ASK_ON } from '../../data/menu.ts';
+import { SITE } from '../../data/site.ts';
+import stories from '../../data/stories.json' with { type: 'json' };
+import Base from '../../layouts/Base.astro';
+import type { Guide, Result } from '../../lib/guide.ts';
+import { getSource } from '../../lib/laws.ts';
+import '../../styles/guide.css';
+import '../../styles/print.css';
+
+export const getStaticPaths = () => GUIDES.map((guide) => ({ params: { slug: guide.slug }, props: { guide } }));
+
+interface Props {
+  guide: Guide;
+}
+const { slug, area, title, lead, questions, results, related } = Astro.props.guide;
+
+const sourcesOf = ({ conclusion, steps, deadlines }: Result) => {
+  const items = [...conclusion, ...steps.flatMap(({ body, more = [] }) => [...body, ...more]), ...deadlines.flatMap(({ body }) => body)];
+  return [...new Set(items.flatMap(({ cites }) => cites.map(({ source }) => source)))];
+};
+/** 이 화면의 모든 근거. 본문은 화면 끝에 한 번씩만 싣고 번호로 가리킨다. */
+const sources = [...new Set(results.flatMap(sourcesOf))];
+
+const conditions = ({ when }: Result) =>
+  questions.flatMap(({ id, text, options }) => {
+    const labels = when[id]?.map((value) => options.find((option) => option.value === value)!.label);
+    return labels ? [{ text, labels: labels.join(' 또는 ') }] : [];
+  });
+/** 넓은 화면에서 기한을 가로로 늘어놓는 방법. 넷이면 왼쪽 칸까지 쓰고, 다섯부터는 세로로 둔다. */
+const layoutOf = (count: number) => [count < 5 && 'across', count === 4 && 'full'];
+const others = related.map((id) => {
+  const story = stories.find((item) => item.slug === id);
+  if (!story) throw new Error(`${slug}: 없는 사연이다 ${id}`);
+  return story;
+});
+
+/** 스크립트가 다음 질문과 결과를 고르는 데 쓰는 것만 */
+const flow = {
+  questions: questions.map(({ id, options }) => ({ id, options: options.map(({ value }) => ({ value })) })),
+  results: results.map(({ when }) => ({ when })),
+};
+---
+
+<Base {title} {area} description={lead ?? `${title}. 질문에 답하면 지금 할 일과 기한을 법 조문과 함께 알려 드립니다.`}>
+  <noscript slot="head">
+    <style is:inline>
+      .question,
+      .trail li:not(.start),
+      .result button {
+        display: none !important;
+      }
+      .result:not([open]),
+      .result > summary {
+        display: block !important;
+      }
+    </style>
+  </noscript>
+
+  <div class="guide-box">
+    <p class="print-head">
+      <span>{SITE.name} 생활법률 안내</span>
+      <span>{new URL(`/guide/${slug}`, SITE.url).href}</span>
+    </p>
+    <div class="guide" data-flow={JSON.stringify(flow)}>
+      <div class="trail">
+        <ol aria-label="지금까지 고른 답">
+          <li class="start">
+            <span class="k">고른 상황</span>
+            <h1>{title}</h1>
+            {lead && <p class="lead">{lead}</p>}
+          </li>
+          {
+            questions.map(({ id, text }) => (
+              <li class="answer" data-answer={id} hidden>
+                <span class="k">{text}</span>
+                <span class="v" />
+                <button type="button" class="link">
+                  고치기<span class="sr">: {text}</span>
+                </button>
+              </li>
+            ))
+          }
+          <li class="now" aria-current="step"><span class="count">질문 {questions.length}개 중 1번째</span></li>
+          <li class="todo" data-left hidden={questions.length < 2}>남은 질문 {questions.length - 1}개</li>
+          <li class="todo">지금 할 일 안내</li>
+        </ol>
+      </div>
+
+      {
+        questions.map(({ id, text, why, options }, i) => (
+          <section class="q question" data-question={id} hidden={i > 0} aria-labelledby={`q-${id}`}>
+            <div class="bars" aria-hidden="true">
+              {questions.map((_, j) => (
+                <i class:list={{ on: j <= i }} />
+              ))}
+            </div>
+            <p class="count">
+              질문 {questions.length}개 중 {i + 1}번째
+            </p>
+            <h2 id={`q-${id}`} tabindex="-1">
+              {text}
+            </h2>
+            {why && <p class="why">{why}</p>}
+            <ul class="options">
+              {options.map(({ value, label, hint }) => (
+                <li>
+                  <button type="button" class="option" data-value={value} aria-pressed="false">
+                    <b>{label}</b>
+                    {hint && <span>{hint}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div class="under">
+              {i === 0 ? (
+                <a class="link" href="/">
+                  다른 상황 고르기
+                </a>
+              ) : (
+                <button type="button" class="link" data-back>
+                  이전 질문
+                </button>
+              )}
+              {ASK_ON && (
+                <a class="link" href="/ask">
+                  직접 질문하기
+                </a>
+              )}
+            </div>
+          </section>
+        ))
+      }
+
+      {
+        results.map((result, index) => (
+          <details class="result" data-index={index}>
+            <summary>
+              {conditions(result).map(({ text, labels }) => (
+                <span>
+                  {text} <b>{labels}</b>
+                </span>
+              ))}
+            </summary>
+            <div class="run">
+              <header class:list={['slab', { long: result.conclusion[0]!.text.length > 90 }]}>
+                <h2 tabindex="-1">결론</h2>
+                <Claims items={result.conclusion} {sources} />
+              </header>
+              <div class="note">
+                <p>
+                  일반적인 법률 정보이며 법률 자문이 아닙니다. 변호사가 검토하지 않은 정보입니다. 법령 기준일{' '}
+                  <time datetime={SITE.lawDate}>{SITE.lawDate}</time>
+                </p>
+                <button type="button" class="link" data-print>
+                  인쇄하거나 PDF로 저장
+                </button>
+                <p class="print-help" role="status" />
+              </div>
+              <section class="sec stop">
+                <h2>지금 할 일</h2>
+                <ol class="steps">
+                  {result.steps.map((step) => (
+                    <li>
+                      <h3>{step.title}</h3>
+                      <div>
+                        <Claims items={step.body} {sources} />
+                        {step.more && step.more.length > 0 && (
+                          <details class="more">
+                            <summary>
+                              자세히 보기<span class="sr">: {step.title}</span>
+                            </summary>
+                            <Claims items={step.more} {sources} />
+                          </details>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            </div>
+            <section class:list={['sec stop deadlines', layoutOf(result.deadlines.length)]}>
+              <h2>언제까지인가요</h2>
+              <p class="scale">간격은 실제 길이와 다릅니다.</p>
+              <ol class="time">
+                {result.deadlines.map(({ at, body }) => (
+                  <li>
+                    <h3>{at}</h3>
+                    <div>
+                      <Claims items={body} {sources} />
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </section>
+            <section class="sec books">
+              <h2>근거</h2>
+              <details class="more">
+                <summary>조문과 판례 {sourcesOf(result).length}개 한꺼번에 보기</summary>
+                <ul>
+                  {sourcesOf(result).map((id) => (
+                    <li>
+                      <a class="cite" href={getSource(id).url} data-source={sources.indexOf(id)}>
+                        {getSource(id).title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </section>
+            <section class="sec further">
+              <h2>더 물어보기</h2>
+              <div>
+                {ASK_ON && (
+                  <a class="btn" href="/ask">
+                    직접 질문하기
+                  </a>
+                )}
+                <Offices tels={result.help} />
+                <p>
+                  이 안내에서 틀린 곳을 찾았다면 알려 주세요.{' '}
+                  <a class="link" href="/contact#wrong">
+                    틀린 내용 알리기
+                  </a>
+                </p>
+              </div>
+            </section>
+            {others.length > 0 && (
+              <section class="sec stories">
+                <h2>비슷한 사연</h2>
+                <ul>
+                  {others.map((story) => (
+                    <li>
+                      <a href={`/story/${story.slug}`}>{story.title}</a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <a class="link home-link" href="/">
+              다른 상황 고르기
+            </a>
+          </details>
+        ))
+      }
+    </div>
+
+    <p class="print-wait">질문에 모두 답한 뒤 인쇄하세요. 답에 맞는 안내 하나만 인쇄됩니다.</p>
+    {/* 인쇄 창이 뜨지 않았을 때 스크립트가 옮겨 적는다 */}
+    <template id="print-help">인쇄 창이 뜨지 않았다면 브라우저 메뉴의 ‘공유’에서 ‘프린트’나 ‘인쇄’를 고르세요. 안 보이면 ‘더 보기’를 눌러 보세요.</template>
+    {/* 화면에서는 근거 보기가 읽어 가고, 인쇄에서는 그대로 붙는다 */}
+    <section class="sources" aria-labelledby="sources-title">
+      <h2 id="sources-title">인용한 조항과 판례</h2>
+      <p>인용한 항과 거기에 딸린 호를 옮기고 나머지는 (줄임)으로 적었습니다. 개정 이력은 뺐습니다. 밑줄이 인용한 구절이고, 전문은 적힌 주소에 있습니다.</p>
+      {
+        sources.map((id, i) => {
+          const source = getSource(id);
+          return (
+            <article data-source={i}>
+              <h3 data-of="title">{source.title}</h3>
+              <p>
+                <span data-of="date">{source.date}</span> <span data-of="url">{source.url}</span>
+              </p>
+              <div class="article-text" data-of="text" set:text={source.text} />
+            </article>
+          );
+        })
+      }
+    </section>
+  </div>
+</Base>
+
+<script>
+  import '../../scripts/guide.ts';
+</script>

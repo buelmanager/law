@@ -1,0 +1,66 @@
+---
+// 사연과 블로그 글의 틀. 분야 색 선이 머리에서 지금 위치, 본문의 소제목을 지나 이어질 곳(Onward)까지 내려온다.
+import { AREAS } from '../data/areas.ts';
+import { SITE } from '../data/site.ts';
+import type { Area } from '../lib/types.ts';
+import '../styles/reading.css';
+import Ad from './Ad.astro';
+import Onward from './Onward.astro';
+
+interface Props {
+  kind: 'story' | 'blog';
+  slug: string;
+  area: Area;
+  title: string;
+  guide?: string;
+  /** 이어 줄 블로그 글(Onward.astro) */
+  post?: { slug: string; title: string };
+  next: { href: string; title: string; blog?: boolean }[];
+}
+const { kind, slug, area, title, guide, post, next } = Astro.props;
+const { name } = AREAS.find(({ id }) => id === area)!;
+const [label, unit] = kind === 'story' ? ['법률 사연', '사연'] : ['블로그', '글'];
+---
+
+<div class="read">
+  <p class="print-head">
+    <span>{SITE.name} {label}</span>
+    <span>{new URL(`/${kind}/${slug}`, SITE.url).href}</span>
+  </p>
+  <article>
+    <div class="sec top">
+      <span class="lane" aria-hidden="true"></span>
+      <nav class="where" aria-label="지금 위치">
+        <ul>
+          <li><a class="link" href={`/${kind}`}>{label}</a></li>
+          <li><a class="link" href={`/${kind}#${area}`}>{name} {unit}</a></li>
+        </ul>
+      </nav>
+      <header>
+        <h1>{title}</h1>
+        <slot name="about" />
+      </header>
+    </div>
+    <slot />
+    <Onward {kind} {area} {guide} {post} />
+  </article>
+  <div class="aside"><slot name="report" /><Ad place="reading" /></div>
+  {
+    next.length > 0 && (
+      <section class="sec next">
+        <h2>{next.some(({ blog }) => blog) ? '더 볼 사연과 글' : '더 볼 사연'}</h2>
+        <ul>
+          {next.map(({ href, title, blog }) => (
+            <li>
+              <a {href}>
+                {blog && <span>블로그</span>}
+                {title}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+  <slot name="sources" />
+</div>

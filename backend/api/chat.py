@@ -1,164 +1,106 @@
-from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
-import logging
-from typing import Optional, List
-import uuid
-import re
+"""옛 화면(web/)이 부르는 주소. 새 답을 글 하나로 이어 붙여 옛 모양으로 돌려준다. 옛 화면을 내리면 지운다."""
 
-logger = logging.getLogger(__name__)
+import re
+import uuid
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
+
+from backend.api.ask import respond
+from backend.law.answer import MAX_QUESTION, AskResult
 
 router = APIRouter()
 
-# 분야별 카테고리 ID 매핑 (메타데이터 category 필드 필터링용)
-# index_cases.py에서 인덱싱된 데이터의 category 필드와 매칭
-CATEGORY_ID_MAP = {
-    "노동법": "labor",
-    "임대차법": "lease",
-    "소비자보호법": "consumer",
-    "교통사고": "traffic",
+AREA_TAG = re.compile(r"^\s*\[[^\]]{1,20}관련 질문\]\s*")  # 옛 화면이 질문 앞에 붙인다
+CUT = f"질문이 길어 앞 {MAX_QUESTION}자까지만 읽었습니다."
+OFFICES = "직장 문제는 고용노동부 1350, 법률 문제는 대한법률구조공단 132, 소비자 문제는 소비자상담센터 1372에 물어볼 수 있습니다."
+FAILED = {
+    "clarify": "어떤 일인지 조금 더 자세히 적어 주세요.",
+    "off_topic": "법률과 관계없는 질문으로 보입니다. 여기서는 직장, 임대차, 소비자, 교통사고에 관한 법률 정보를 알려 드립니다.",
+    "out_of_area": "여기서 다루지 않는 분야로 보입니다. 여기서는 직장, 임대차, 소비자, 교통사고에 관한 법률 정보를 알려 드립니다.",
+    "not_found": "질문에 맞는 답을 찾지 못했습니다.",
+    "limited": "지금은 답을 만들 수 없습니다. 잠시 뒤에 다시 물어봐 주세요.",
 }
+SEE_ARTICLES = "아래 조문이 관련 있을 수 있습니다."
 
-# 질문 내용 기반 카테고리 자동 감지용 키워드
-CATEGORY_KEYWORDS = {
-    "labor": [
-        "퇴직금", "해고", "임금", "급여", "월급", "연봉", "연차", "휴가", "근로",
-        "직장", "회사", "사용자", "근로자", "노동", "고용", "정규직", "비정규직",
-        "계약직", "파견", "아르바이트", "알바", "최저임금", "야근", "연장근로",
-        "휴일근로", "주휴", "퇴사", "사직", "해고예고", "부당해고", "직장내괴롭힘",
-        "산재", "산업재해", "업무상재해", "출퇴근", "근로계약", "취업규칙",
-        "육아휴직", "출산휴가", "남녀고용평등", "성희롱"
-    ],
-    "lease": [
-        "전세", "월세", "보증금", "임대차", "임대인", "임차인", "집주인", "세입자",
-        "계약갱신", "갱신청구", "대항력", "우선변제", "확정일자", "전입신고",
-        "명도", "퇴거", "이사", "차임", "월차임", "상가임대", "상가", "점포",
-        "권리금", "주택임대차", "임대료", "보증금반환", "전세사기", "깡통전세"
-    ],
-    "consumer": [
-        "환불", "교환", "반품", "청약철회", "취소", "제품", "상품", "물건",
-        "하자", "불량", "고장", "수리", "AS", "품질보증", "약관", "전자상거래",
-        "온라인쇼핑", "인터넷쇼핑", "배송", "택배", "결제", "카드", "할부",
-        "소비자", "판매자", "쇼핑몰", "구매", "주문", "배달"
-    ],
-    "traffic": [
-        "교통사고", "자동차", "차량", "운전", "사고", "충돌", "접촉", "추돌",
-        "과실", "과실비율", "보험", "자동차보험", "손해배상", "치료비", "위자료",
-        "휴업손해", "후유장해", "장해", "사망", "음주운전", "뺑소니", "무보험",
-        "대물", "대인", "합의금", "보험금", "렌트카", "대차료", "수리비"
-    ]
+# 옛 화면의 LAW_URLS에 있는 이름. 이 이름이 들어 있으면 법제처 주소로 바뀐다.
+LINKED = (
+    "근로기준법",
+    "근로자퇴직급여보장법",
+    "남녀고용평등과 일·가정 양립 지원에 관한 법률",
+    "최저임금법",
+    "산업재해보상보험법",
+    "주택임대차보호법",
+    "상가건물임대차보호법",
+    "소비자기본법",
+    "전자상거래법",
+    "자동차손해배상보장법",
+    "도로교통법",
+)
+RENAMED = {
+    "근로자퇴직급여 보장법": "근로자퇴직급여보장법",
+    "일ㆍ가정": "일·가정",
+    "상가건물 임대차보호법": "상가건물임대차보호법",
+    "전자상거래 등에서의 소비자보호에 관한 법률": "전자상거래법",
+    "자동차손해배상 보장법": "자동차손해배상보장법",
 }
-
-
-def detect_category_from_question(question: str) -> Optional[str]:
-    """
-    질문 내용에서 키워드 기반으로 카테고리 자동 감지
-
-    Returns:
-        감지된 카테고리 ID (labor, lease, consumer, traffic) 또는 None
-    """
-    question_lower = question.lower()
-    category_scores = {cat: 0 for cat in CATEGORY_KEYWORDS}
-
-    for category, keywords in CATEGORY_KEYWORDS.items():
-        for keyword in keywords:
-            if keyword in question_lower:
-                category_scores[category] += 1
-
-    # 가장 높은 점수의 카테고리 반환 (점수가 0이면 None)
-    max_category = max(category_scores, key=category_scores.get)
-    if category_scores[max_category] > 0:
-        return max_category
-
-    return None
-
-
-def parse_category_from_message(message: str) -> tuple:
-    """
-    메시지에서 분야 정보를 파싱하고 실제 질문을 추출
-
-    Returns:
-        (category, clean_question) - 분야명과 정제된 질문
-    """
-    # "[노동법 관련 질문]" 형식 파싱
-    pattern = r'\[(\S+)\s*관련\s*질문\]\s*(.+)'
-    match = re.match(pattern, message, re.DOTALL)
-
-    if match:
-        category = match.group(1).strip()
-        question = match.group(2).strip()
-        return category, question
-
-    return None, message
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(..., min_length=1, max_length=2000)
-    conversation_id: Optional[str] = None
+    message: str = Field(min_length=1, max_length=2000)
+    conversation_id: str | None = None
 
 
 class ChatResponse(BaseModel):
     conversation_id: str
     answer: str
-    sources: List[str] = []
+    sources: list[str]
     disclaimer: str
 
 
-@router.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest, http_request: Request):
-    """
-    법률 상담 채팅 엔드포인트
+def old_name(id: str) -> str:
+    """옛 화면이 법제처 주소로 바꿀 수 있는 이름. 모르는 법령은 이름 전체를 주소로 쓰므로 조문 번호를 뺀다."""
+    if id.startswith("판례 "):
+        return re.split(r"[·,]", id)[0]
+    if id.startswith("해석례 "):
+        return "법령" + id
+    for name, old in RENAMED.items():
+        id = id.replace(name, old)
+    return id if any(law in id for law in LINKED) else re.sub(r" (?:제\d+조|별표 \d|부칙 제).*$", "", id)
 
-    - message: 사용자 질문 (분야 태그 포함 가능: "[노동법 관련 질문] 퇴직금은...")
-    - answer: AI 답변
-    - sources: 참고 법령/판례
-    - disclaimer: 면책 고지
-    """
-    conversation_id = request.conversation_id or str(uuid.uuid4())
 
-    # 분야 정보 파싱 (사용자가 선택한 분야)
-    selected_category, clean_question = parse_category_from_message(request.message)
-    logger.info(f"Chat request (id={conversation_id}, selected_category={selected_category}): {clean_question[:50]}...")
-
-    # 1. 질문 내용 기반으로 카테고리 자동 감지
-    detected_category = detect_category_from_question(clean_question)
-    logger.info(f"Detected category from question: {detected_category}")
-
-    # 2. 카테고리 결정: 감지된 카테고리 우선, 없으면 사용자 선택 사용
-    category_filter = None
-    if detected_category:
-        category_filter = detected_category
-        logger.info(f"Using detected category: {category_filter}")
-    elif selected_category and selected_category in CATEGORY_ID_MAP:
-        category_filter = CATEGORY_ID_MAP[selected_category]
-        logger.info(f"Using selected category: {category_filter}")
+def to_text(result: AskResult) -> str:
+    """옛 화면은 이 글을 innerHTML로 넣는다."""
+    if result.kind != "answer":
+        parts = [FAILED[result.kind] + (f" 예: {', '.join(result.options)}" if result.options else "")]
+        parts += [SEE_ARTICLES + "\n" + "\n".join(s.id for s in result.sources)] if result.sources else []
+        parts.append(OFFICES)
     else:
-        # 카테고리 미지정 시 전체 검색 (필터 없음)
-        logger.info("No category filter applied, searching all categories")
+        notes = [s.text for s in result.notes]
+        for s in result.sources:
+            if s.proviso:
+                notes.append(f"{s.id}의 예외: {' '.join(s.proviso.split())}")
+            if s.scope:
+                notes.append(s.scope)
+            if s.delegated:
+                notes.append(f"{s.id}의 자세한 내용은 대통령령 같은 다른 규정에서 정합니다.")
+        parts = [" ".join(s.text for s in result.conclusion)]
+        if result.steps:
+            parts.append("지금 할 일\n" + "\n".join(f"{n}. {s.text}" for n, s in enumerate(result.steps, 1)))
+        if notes:
+            parts.append("함께 알아 둘 점\n" + "\n".join(f"- {note}" for note in notes))
+        parts.append("근거: " + ", ".join(s.id for s in result.sources))
+    return re.sub("[<>]", "", "\n\n".join(parts))
 
-    try:
-        # RAGService 사용
-        from backend.core.rag_service import RAGService
 
-        rag_service = RAGService(
-            embeddings_manager=getattr(http_request.app.state, "embeddings", None),
-            retriever=getattr(http_request.app.state, "retriever", None),
-            llm_manager=getattr(http_request.app.state, "llm", None),
-        )
-
-        # RAG 파이프라인 실행 (분야 필터링 포함)
-        result = rag_service.process(
-            question=clean_question,
-            top_k=5,
-            max_tokens=1024,
-            category_filter=category_filter,
-        )
-
-        return ChatResponse(
-            conversation_id=conversation_id,
-            answer=result.answer,
-            sources=result.sources,
-            disclaimer=result.disclaimer,
-        )
-    except Exception as e:
-        logger.error(f"Error in chat endpoint: {e}")
-        raise HTTPException(status_code=500, detail="서버 내부 오류가 발생했습니다.")
+@router.post("/chat")
+async def chat(req: ChatRequest, request: Request) -> ChatResponse:
+    question = AREA_TAG.sub("", req.message)
+    result = await respond(request, question, [], False)
+    text = to_text(result)
+    return ChatResponse(
+        conversation_id=req.conversation_id or str(uuid.uuid4()),
+        answer=f"{CUT}\n\n{text}" if len(question) > MAX_QUESTION else text,
+        sources=list(dict.fromkeys(old_name(s.id) for s in result.sources)),
+        disclaimer=result.disclaimer,
+    )

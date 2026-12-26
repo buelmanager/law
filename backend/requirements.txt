@@ -3,6 +3,9 @@ uvicorn[standard]>=0.27.0
 pydantic>=2.6.0
 pydantic-settings>=2.1.0
 
+# 답변 AI (backend/core/llm.py)
+anthropic>=1.17,<2
+
 # AI/ML - CPU 전용 (GPU 불필요)
 torch>=2.0.0
 transformers>=4.37.0

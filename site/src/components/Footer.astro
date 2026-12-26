@@ -1,0 +1,38 @@
+---
+import { MENU } from '../data/menu.ts';
+import { SITE } from '../data/site.ts';
+---
+
+<footer>
+  <div>
+    <div>
+      <p>일반적인 법률 정보이며 법률 자문이 아닙니다. 변호사가 검토하지 않은 정보입니다.</p>
+      <p>법령 기준일 <time datetime={SITE.lawDate}>{SITE.lawDate}</time></p>
+    </div>
+    <nav aria-label="바닥글 메뉴">
+      {[...MENU, { href: '/privacy', label: '개인정보 안내' }].map(({ href, label }) => <a class="link" {href}>{label}</a>)}
+    </nav>
+  </div>
+</footer>
+
+<style>
+  footer {
+    border-top: 1px solid var(--rule);
+  }
+  footer > div {
+    display: grid;
+    gap: 12px;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 24px var(--pad) 36px;
+    font-size: 16px;
+  }
+  p {
+    color: var(--soft);
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 24px;
+  }
+</style>

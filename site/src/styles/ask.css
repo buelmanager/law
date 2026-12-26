@@ -1,0 +1,534 @@
+/* 직접 질문. 분야를 모르는 답이라 분야 색을 쓰지 않는다: 바탕, 흰 판, 글자색뿐이다.
+   스크립트가 만든 것에도 닿아야 해서 화면 안의 style이 아니라 따로 둔다. */
+body:has(.ask) {
+  --line: var(--ink);
+  --mark: #d5dcda;
+  --edge: #747f82;
+}
+.ask {
+  --ring: 28px;
+  --lane: 8px;
+  --indent: 40px;
+  --above: 32px;
+}
+.ask [hidden] {
+  display: none;
+}
+.ask .cite {
+  padding: 6px 0;
+  line-height: 1.5;
+}
+
+.lead {
+  max-width: 36em;
+  color: var(--soft);
+  text-wrap: pretty;
+}
+.beta {
+  margin-top: 12px;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--plate);
+  font-weight: 500;
+}
+.ask .again {
+  display: none;
+}
+.about time {
+  white-space: nowrap;
+}
+
+/* 질문 칸. 폼의 상자를 없애야 칸이 대화 내내 화면 아래에 붙는다. */
+.composer {
+  display: contents;
+}
+.dock {
+  margin-top: 28px;
+}
+.moved {
+  margin-bottom: 12px;
+  font-weight: 500;
+}
+.names {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.names label {
+  font-weight: 600;
+}
+.names .next {
+  display: none;
+}
+.box {
+  display: grid;
+  justify-items: end;
+  padding: 0 10px 10px 0;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--plate);
+}
+.box:has(textarea:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.box:has([aria-invalid]) {
+  border-color: var(--bad);
+}
+.box textarea {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  max-height: 40dvh;
+  padding: 12px 6px 12px 16px;
+  border: 0;
+  outline: none;
+  background: none;
+  line-height: 1.6;
+  resize: none;
+}
+.box textarea::placeholder {
+  color: #5d686c;
+  opacity: 1;
+}
+.btn[aria-disabled] {
+  background: var(--soft);
+  cursor: default;
+}
+.wrong {
+  margin-top: 6px;
+  color: var(--bad);
+  font-weight: 500;
+}
+.personal:has(#personal:not(:empty)) {
+  margin-top: 8px;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--plate);
+}
+#masked {
+  max-height: 5lh;
+  margin-top: 4px;
+  overflow-y: auto;
+  color: var(--soft);
+  white-space: pre-line;
+}
+.help {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  margin-top: 12px;
+  color: var(--soft);
+  font-size: 16px;
+}
+.help p {
+  text-wrap: pretty;
+}
+.help .link {
+  color: var(--ink);
+}
+
+/* 대화가 시작되면 색 없는 선 하나가 머리에서 내려와 질문마다 역을 지나 질문 칸에서 끝난다 */
+.talking .talk {
+  position: relative;
+}
+.talking .ask-top {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+  padding-left: var(--indent);
+}
+.talking h1 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+.talking .lead {
+  display: none;
+}
+.talking .beta {
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0;
+  background: none;
+  font-weight: 400;
+}
+.ask.talking .again {
+  display: inline-flex;
+}
+.talking .ask-top::before,
+.turn::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc((var(--ring) - var(--lane)) / 2);
+  width: var(--lane);
+  background: var(--rule);
+}
+.talking .ask-top::before {
+  top: calc(-1 * var(--above));
+}
+.turn {
+  position: relative;
+  padding: 12px 0 28px;
+}
+/* 새 질문이 화면 맨 위에 오고, 답이 와도 밀리지 않게 자리를 비워 둔다 */
+.turn:last-child {
+  min-height: calc(100dvh - 150px);
+}
+.turn h2 {
+  position: relative;
+  padding-left: var(--indent);
+  font-size: 21px;
+  line-height: 1.4;
+  white-space: pre-line;
+  text-wrap: pretty;
+  scroll-margin-top: 16px;
+}
+.turn h2:focus {
+  outline: none;
+}
+.turn h2::before {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 0;
+  width: var(--ring);
+  height: var(--ring);
+  border: 5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--plate);
+}
+.hid {
+  margin-top: 4px;
+  padding-left: var(--indent);
+  color: var(--soft);
+  font-size: 16px;
+}
+.reply {
+  position: relative;
+  margin-top: 14px;
+  padding: 18px 18px 16px;
+  border-radius: 12px;
+  background: var(--plate);
+}
+.reply h3 {
+  font-size: 20px;
+}
+.reply > p {
+  max-width: 40em;
+  margin-top: 6px;
+  text-wrap: pretty;
+}
+.reply > .k {
+  color: var(--soft);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.claim p {
+  max-width: 40em;
+  text-wrap: pretty;
+}
+.conclusion .claim:first-child p {
+  margin-top: 2px;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.03em;
+}
+.conclusion .claim + .claim {
+  margin-top: 8px;
+  font-weight: 500;
+}
+.reply > .about {
+  max-width: none;
+  margin-top: 12px;
+  color: var(--soft);
+  font-size: 16px;
+}
+.reply section {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+.reply section > p {
+  max-width: 40em;
+  margin-top: 4px;
+  color: var(--soft);
+}
+.reply section li {
+  margin-top: 8px;
+}
+.reply ol {
+  counter-reset: step;
+}
+.reply ol > li {
+  position: relative;
+  padding-left: 30px;
+  counter-increment: step;
+}
+.reply ol > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.38;
+}
+/* 예외와 적용 범위. 답을 확인하는 AI가 이것이 늘 보인다고 보고 판정하므로 어떤 너비에서도 숨기거나 접지 않는다. */
+.caveats {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px 16px;
+  border-left: 6px solid var(--ink);
+  background: var(--floor);
+}
+.caveats p {
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+.caveats b {
+  display: block;
+  font-weight: 600;
+}
+.reply .soft {
+  color: var(--soft);
+  font-size: 16px;
+}
+[data-do='report'] {
+  margin-top: 14px;
+}
+.options {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.option {
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  transition:
+    background-color 0.12s,
+    transform 0.12s var(--ease);
+}
+.option:active {
+  transform: translateY(1px) scale(0.985);
+}
+.go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 18px;
+}
+
+/* 기다리는 동안: 선 위로 검은 토막이 지나간다 */
+.running {
+  display: block;
+  height: 6px;
+  margin: 12px 0 4px;
+  background: linear-gradient(var(--ink) 0 0) 0 / 28% 100% no-repeat var(--floor);
+  animation: running 1.6s ease-in-out infinite alternate;
+}
+@keyframes running {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+/* 대화 중의 질문 칸은 화면 아래에 붙어 있다 */
+.talking .dock {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  margin: 0 calc(-1 * var(--pad));
+  padding: 10px var(--pad) calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--rule);
+  background: var(--floor);
+}
+.talking .names {
+  margin-bottom: 6px;
+  font-size: 16px;
+}
+.talking .names .next {
+  display: inline;
+}
+.talking .names .first {
+  display: none;
+}
+.talking .names > .next {
+  color: var(--soft);
+}
+.talking .box {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  padding: 4px 4px 4px 0;
+}
+.talking .box .btn {
+  padding: 0 18px;
+}
+@supports (field-sizing: content) {
+  .talking .box textarea {
+    field-sizing: content;
+    min-height: 0;
+    max-height: 30dvh;
+  }
+}
+/* 자판으로 옮겨 간 곳이 질문 칸 뒤에 숨지 않게 */
+html:has(.talking) {
+  scroll-padding-bottom: 140px;
+}
+@media (max-height: 480px) {
+  .talking .dock {
+    position: static;
+  }
+}
+
+/* AI를 거치지 않는 안내 */
+.ready {
+  margin-top: 44px;
+}
+.talking .ready {
+  display: none;
+}
+.ready h2 {
+  font-size: 21px;
+}
+.ready p {
+  margin-top: 4px;
+  color: var(--soft);
+  text-wrap: pretty;
+}
+.ready ul {
+  margin: 12px 0 8px;
+  border-top: 1px solid var(--rule);
+}
+.ready li {
+  border-bottom: 1px solid var(--rule);
+}
+.ready li a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.ready li a::before {
+  content: '';
+  flex: none;
+  width: 12px;
+  height: 28px;
+  background: var(--c);
+}
+
+.offices-only {
+  max-width: 720px;
+}
+.offices-only ul {
+  margin: 20px 0 28px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .option:hover {
+    background: var(--floor);
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .ready li a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+  }
+  .btn[aria-disabled]:hover {
+    background: var(--soft);
+  }
+}
+@media (min-width: 640px) {
+  .options {
+    grid-template-columns: 1fr 1fr;
+  }
+  .reply {
+    margin-left: var(--indent);
+    padding: 24px 28px 20px;
+  }
+  .conclusion .claim:first-child p {
+    font-size: 26px;
+  }
+}
+@media (min-width: 900px) {
+  .ask {
+    --above: 48px;
+  }
+  .turn h2 {
+    font-size: 23px;
+    line-height: 1.3;
+  }
+}
+/* 오른쪽 칸은 조문 보기가 열릴 자리와 같다. 그래서 열고 닫아도 대화의 너비가 그대로다. */
+@media (min-width: 1024px) {
+  .ask {
+    display: grid;
+    grid-template-columns: calc(100% - 402px) 338px;
+    gap: 64px;
+    align-items: start;
+  }
+  .ready,
+  .talking .ready {
+    display: block;
+    position: sticky;
+    top: 32px;
+    margin-top: 0;
+  }
+  body:has(.article[open]) .ask {
+    display: block;
+  }
+  body:has(.article[open]) .ready {
+    display: none;
+  }
+  .talking .dock {
+    margin: 0;
+    padding-inline: 0;
+    padding-bottom: 20px;
+  }
+}
+
+@media print {
+  body > header,
+  .ask-top,
+  .dock,
+  .help,
+  .ready,
+  .options,
+  .go,
+  .reply button,
+  .turn::before {
+    display: none !important;
+  }
+  .turn:last-child {
+    min-height: 0;
+  }
+  .reply {
+    margin-left: 0;
+    padding: 0;
+  }
+  .claim,
+  .caveats {
+    break-inside: avoid;
+  }
+  .caveats {
+    border: 1px solid;
+    border-left-width: 6px;
+  }
+}

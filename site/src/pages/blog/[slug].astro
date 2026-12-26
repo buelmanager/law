@@ -1,0 +1,60 @@
+---
+import Passage from '../../components/Passage.astro';
+import Reading from '../../components/Reading.astro';
+import Sources from '../../components/Sources.astro';
+import { POSTS, type Post } from '../../data/posts.ts';
+import { SITE } from '../../data/site.ts';
+import { STORIES } from '../../data/stories.ts';
+import Base from '../../layouts/Base.astro';
+import { parsePost } from '../../lib/post.ts';
+
+export const getStaticPaths = () => POSTS.map((post) => ({ params: { slug: post.slug }, props: { post } }));
+
+interface Props {
+  post: Post;
+}
+const { slug, area, title, description, guide, stories = [], cites, body } = Astro.props.post;
+
+const sources = [...new Set(cites.map(({ source }) => source))];
+const next = stories.map((id) => ({ href: `/story/${id}`, title: STORIES.find((story) => story.slug === id)!.title }));
+---
+
+<Base {title} {area} {description}>
+  <Reading kind="blog" {slug} {area} {title} {guide} {next}>
+    <p slot="about" class="about">
+      일반적인 법률 정보이며 법률 자문이 아닙니다. 변호사가 검토하지 않은 정보입니다. 법령 기준일{' '}
+      <time datetime={SITE.lawDate}>{SITE.lawDate}</time>
+    </p>
+    {
+      parsePost(body).map(({ title, blocks }) => (
+        <section class:list={['sec section', { lead: !title }]}>
+          <span class="lane" aria-hidden="true" />
+          {title && <h2>{title}</h2>}
+          <div class="plate">
+            {blocks.map(({ list, items }) =>
+              list ? (
+                <ul>
+                  {items.map((sentences) => (
+                    <li>
+                      <Passage {sentences} {cites} {sources} />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                items.map((sentences) => <Passage {sentences} {cites} {sources} />)
+              ),
+            )}
+          </div>
+        </section>
+      ))
+    }
+    <p slot="report" class="report">
+      이 글에서 틀린 곳을 찾았다면 알려 주세요. <a class="link" href="/contact#wrong">틀린 내용 알리기</a>
+    </p>
+    <Sources slot="sources" ids={sources} />
+  </Reading>
+</Base>
+
+<script>
+  import '../../scripts/passage.ts';
+</script>

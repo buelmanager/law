@@ -1,0 +1,65 @@
+---
+// 카카오 AdFit 광고 하나. 이용자가 글을 쓰거나 답을 고르는 화면에는 두지 않는다: 광고 스크립트는 같은 화면의 글을 읽을 수 있다.
+import { adsFor } from '../data/ads.ts';
+
+interface Props {
+  /** home은 첫 화면, reading은 사연과 블로그 */
+  place: 'home' | 'reading';
+}
+const { place } = Astro.props;
+const units = adsFor(place);
+---
+
+{
+  units.length > 0 && (
+    <>
+      <aside class:list={['ad', `ad-${place}`]} aria-label="광고">
+        <p>광고</p>
+        {/* 화면에 맞는 하나만 남기고 스크립트가 뺀다 */}
+        {units.map(({ unit, width, height, media }) => (
+          <ins class="kakao_ad_area" style="display:none" data-ad-unit={unit} data-ad-width={width} data-ad-height={height} data-ad-onfail="hideAd" data-media={media} />
+        ))}
+      </aside>
+      <script>
+        import '../scripts/ad.ts';
+      </script>
+    </>
+  )
+}
+
+<style>
+  .ad {
+    /* 광고가 뒤늦게 떠도 화면이 밀리지 않게 자리를 비워 둔다: 글 한 줄(30px)과 광고의 높이 */
+    --w: 300px;
+    --h: 250px;
+    width: var(--w);
+    min-height: calc(30px + var(--h));
+    /* 본문의 왼쪽 선에 맞춘다. 본문이 광고보다 좁은 화면에서는 양옆 여백으로 똑같이 나간다. */
+    margin: 48px 0 0 min(0px, (100% - var(--w)) / 2);
+    font-size: 16px;
+  }
+  .ad-home {
+    --w: 320px;
+    --h: 50px;
+  }
+  @media (min-width: 800px) {
+    .ad-home {
+      --w: 728px;
+      --h: 90px;
+    }
+  }
+  .ad[hidden] {
+    display: none;
+  }
+  @media print, (scripting: none) {
+    .ad {
+      display: none;
+    }
+  }
+  ins {
+    vertical-align: top;
+  }
+  p {
+    color: var(--soft);
+  }
+</style>

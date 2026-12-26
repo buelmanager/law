@@ -49,7 +49,7 @@
 
 ### 1단계: GitHub 리포지토리 준비
 ```bash
-cd /Users/chulheewon/development/proj/law
+cd <저장소 폴더>
 git add .
 git commit -m "Deploy: RAG-based Korean law chatbot ready for HF Spaces"
 git push origin main
