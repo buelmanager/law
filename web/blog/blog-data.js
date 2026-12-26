@@ -222,7 +222,7 @@ const blogData = [
         id: 7,
         category: "housing",
         categoryName: "임대차법",
-        title: "계약갱신청구권 완벽 가이드",
+        title: "계약갱신청구권 가이드",
         excerpt: "2년 살았는데 계약갱신이 거절당했을 때, 세입자의 권리와 예외 사유를 알아봅니다.",
         content: `2020년 임대차 3법 시행 이후 세입자에게 강력한 권리가 부여되었습니다. 계약갱신청구권을 제대로 알고 활용하세요.
 
@@ -423,7 +423,7 @@ const blogData = [
         id: 12,
         category: "consumer",
         categoryName: "소비자보호법",
-        title: "헬스장 환불 규정 완벽 정리",
+        title: "헬스장 환불 규정 정리",
         excerpt: "체육시설업 계약 해지 시 위약금과 정당한 환불 금액 계산법을 알아봅니다.",
         content: `헬스장을 끊었는데 환불이 안 된다고요? 체육시설법에 따른 정당한 환불 규정을 알아봅시다.
 
@@ -507,7 +507,7 @@ const blogData = [
         id: 14,
         category: "traffic",
         categoryName: "교통사고",
-        title: "추돌사고 과실비율 완벽 정리",
+        title: "추돌사고 과실비율, 어떻게 정해질까?",
         excerpt: "후방 추돌사고의 과실비율 원칙과 예외, 급정거 상황의 과실 판단을 알아봅니다.",
         content: `후방 추돌사고는 무조건 뒤차 과실 100%일까요? 기본 원칙과 예외 상황을 알아봅시다.
 
