@@ -80,7 +80,7 @@ Docker Container (HF Spaces, 포트 7860)
 - **신청 페이지**: https://open.law.go.kr/LSO/openApi/cuAskList.do#
 - **End Point**: `https://apis.data.go.kr/1170000/law`
 - **데이터 포맷**: XML
-- **인증키**: `b7edf147d2fa53dbafbd3417ea617dde15ddc9cbbe54d6c9a078b64012f801ae`
+- **인증키**: 환경 변수로 관리 (`LAW_GO_KR_API_KEY`). 문서와 코드에 적지 않는다.
 - **활용기간**: 2026-01-29 ~ 2028-01-29
 - **일일 트래픽**: 10,000건/API
 - **라이선스**: 저작자표시 (공공데이터)
@@ -559,7 +559,7 @@ const STORIES = [
 ### 무료 상담 신청 (contact.html)
 
 #### Web3Forms 연동
-- **Access Key**: `7ee3e7e5-8b79-4ef4-9153-9d52d95b0e40`
+- **Access Key**: 환경 변수로 관리. 상담 신청 화면은 내려서 쓰지 않는다.
 - **제출 URL**: `https://api.web3forms.com/submit`
 - **리다이렉트**: `?success=true` 파라미터로 성공 메시지 표시
 
